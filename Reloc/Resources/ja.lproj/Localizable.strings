@@ -295,7 +295,7 @@
 "pip.step1.headline" = "① 位置情報サービスをオフ";
 "pip.step1.subtitle" = "オフにすると7秒カウントダウンが自動開始します";
 "pip.step1.subtitle_seconds" = "オフにすると %d 秒カウントダウンが自動開始します";
-"pip.step1.distant_subtitle_seconds" = "オフ後 %d 秒待機；15 km 超は設定で Wi-Fi も完全にオフ推奨";
+"pip.step1.distant_subtitle_seconds" = "オフ後 %d 秒待機；長距離は機内モードON＋設定でWi-Fiオフ推奨";
 "pip.step1.restore.subtitle" = "アクセサリキャッシュを消去し、7秒カウントが自動開始します";
 "pip.step2.headline" = "② 位置情報キャッシュを消去中";
 "pip.step2.restore.headline" = "② アクセサリキャッシュを消去中";
@@ -307,8 +307,9 @@
 "pip.step3.reopened.subtitle" = "アクセサリGPSをロック中、1〜2秒お待ちください…";
 "pip.step3.subscribed.headline" = "③ アクセサリGPSを購読済み";
 "pip.step3.subscribed.subtitle" = "目標座標をロック中、1〜2秒お待ちください…";
+"pip.fallback.manual" = "この環境ではピクチャ・イン・ピクチャのガイドを表示できません。「設定 → プライバシーとセキュリティ → 位置情報サービス」で位置情報サービスを約7秒間オフにしてから、再びオンにしてください。";
 "pip.step3.retry_longer.headline" = "未ロック · もう一度オフにしてください";
-"pip.step3.retry_longer.subtitle" = "位置情報サービスを再度オフで %d 秒待機（設定で Wi-Fi もオフ推奨）";
+"pip.step3.retry_longer.subtitle" = "機内モードON＋設定でWi-Fiオフのうえ、位置情報サービスを再度 %d 秒オフ";
 "pip.step3.restoring.headline" = "③ 本来のGPSを取得中…";
 "pip.step3.restoring.subtitle" = "位置情報サービス再開済み、1〜2秒お待ちください";
 "pip.countdown.seconds" = "%d秒";
@@ -446,3 +447,17 @@
 "intent.start_coord.title" = "座標を指定して位置を開始";
 "intent.start_coord.desc" = "指定した緯度・経度（WGS-84 / GCJ-02 対応）で仮想 GPS を開始します。";
 "Locate at (${latitude}, ${longitude})" = "座標 (${latitude}, ${longitude}) に位置を設定";
+
+/* Shortcuts Automation */
+"settings.section.shortcut_auto" = "ショートカット自動化";
+"settings.shortcut_auto.toggle" = "リフレッシュ時に自動実行";
+"settings.shortcut_auto.toggle_subtitle" = "長距離時に機内モードON・Wi-Fiオフし位置情報サービスへ直行";
+"settings.shortcut_auto.install_refresh" = "リフレッシュ用ショートカットを追加";
+"settings.shortcut_auto.install_refresh_subtitle" = "RelocRefresh.shortcut · 共有シートからショートカットを選択";
+"settings.shortcut_auto.install_restore" = "ネットワーク復帰ショートカットを追加";
+"settings.shortcut_auto.install_restore_subtitle" = "RelocRestoreNet.shortcut · 機内モードOFF・Wi-Fiオン";
+"settings.shortcut_auto.refresh_name" = "リフレッシュ名";
+"settings.shortcut_auto.restore_name" = "復帰ショートカット名";
+"settings.shortcut_auto.run_restore_now" = "今すぐネットワークを復帰";
+"settings.shortcut_auto.footer" = "上のボタンから共有シートで「ショートカット」を選んで追加してください。有効にすると位置情報リフレッシュ時に自動でネットワークを切り替え、位置情報サービス画面へ直行します。";
+"map.live.restore_net_button" = "ネットワークを復帰（機内OFF・Wi-Fi ON）";

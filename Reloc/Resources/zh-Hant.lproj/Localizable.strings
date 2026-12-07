@@ -295,7 +295,7 @@
 "pip.step1.headline" = "① 關閉系統「定位服務」";
 "pip.step1.subtitle" = "關閉後將自動開始倒數計時，無需手動計時";
 "pip.step1.subtitle_seconds" = "關閉後將自動開始 %d 秒倒數計時，無需手動計時";
-"pip.step1.distant_subtitle_seconds" = "關閉後自動倒數 %d 秒；遠距離請確認設定內 Wi-Fi 已徹底關閉";
+"pip.step1.distant_subtitle_seconds" = "遠距離請先開飛航模式並在設定中關閉 Wi-Fi，關閉定位後倒數 %d 秒";
 "pip.step1.restore.subtitle" = "清除外設殘留快取，關閉後將自動開始倒數";
 "pip.step2.headline" = "② 正在清除系統定位快取";
 "pip.step2.restore.headline" = "② 正在清除外設殘留快取";
@@ -307,8 +307,9 @@
 "pip.step3.reopened.subtitle" = "正在高速鎖定外設 GPS，請稍候 1–2 秒…";
 "pip.step3.subscribed.headline" = "③ 系統已重新訂閱外設 GPS";
 "pip.step3.subscribed.subtitle" = "正在高速鎖定目標座標，請稍候 1–2 秒…";
+"pip.fallback.manual" = "目前環境無法顯示子母畫面浮窗。請開啟「設定 → 隱私權與安全性 → 定位服務」，關閉定位服務約 7 秒後再重新開啟。";
 "pip.step3.retry_longer.headline" = "仍未鎖定 · 請再關閉一次";
-"pip.step3.retry_longer.subtitle" = "直接再次關閉「定位服務」將倒數 %d 秒，並確認設定中 Wi-Fi 已關閉";
+"pip.step3.retry_longer.subtitle" = "請先開啟飛航模式並在設定中關閉 Wi-Fi，再關閉定位倒數 %d 秒";
 "pip.step3.restoring.headline" = "③ 正在重新取得本機真實定位…";
 "pip.step3.restoring.subtitle" = "已重新開啟定位服務，請稍候 1–2 秒";
 "pip.countdown.seconds" = "%d 秒";
@@ -446,3 +447,17 @@
 "intent.start_coord.title" = "指定座標定位";
 "intent.start_coord.desc" = "依自訂經緯度（支援 WGS-84 與 GCJ-02）啟動虛擬外設定位，適合自動化與 NFC 連動。";
 "Locate at (${latitude}, ${longitude})" = "定位至座標 (${latitude}, ${longitude})";
+
+/* Shortcuts Automation */
+"settings.section.shortcut_auto" = "捷徑自動化";
+"settings.shortcut_auto.toggle" = "重新整理時自動執行捷徑";
+"settings.shortcut_auto.toggle_subtitle" = "遠距離自動開飛航模式、關 Wi-Fi 並直達定位服務";
+"settings.shortcut_auto.install_refresh" = "一鍵安裝「重新整理定位」捷徑";
+"settings.shortcut_auto.install_refresh_subtitle" = "RelocRefresh.shortcut · 分享選單點「捷徑」加入";
+"settings.shortcut_auto.install_restore" = "一鍵安裝「恢復網路」捷徑";
+"settings.shortcut_auto.install_restore_subtitle" = "RelocRestoreNet.shortcut · 關閉飛航模式並開啟 Wi-Fi";
+"settings.shortcut_auto.refresh_name" = "重新整理捷徑名稱";
+"settings.shortcut_auto.restore_name" = "恢復網路捷徑名稱";
+"settings.shortcut_auto.run_restore_now" = "立即一鍵恢復網路";
+"settings.shortcut_auto.footer" = "點擊上方安裝按鈕後，在彈出選單選擇「捷徑 → 加入捷徑」即可。開啟後，點擊「一鍵重新整理定位服務」會自動切換網路並直達系統「定位服務」開關頁，只需手動關閉再開啟定位開關即可。";
+"map.live.restore_net_button" = "一鍵恢復網路（關飛航模式 · 開 Wi-Fi）";

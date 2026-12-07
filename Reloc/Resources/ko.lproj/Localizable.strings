@@ -295,7 +295,7 @@
 "pip.step1.headline" = "① 시스템 '위치 서비스' 끄기";
 "pip.step1.subtitle" = "끄면 카운트다운이 자동으로 시작됩니다";
 "pip.step1.subtitle_seconds" = "끄면 %d초 카운트다운이 자동으로 시작됩니다";
-"pip.step1.distant_subtitle_seconds" = "끄면 %d초 대기; 장거리는 설정에서 Wi-Fi도 완전히 꺼주세요";
+"pip.step1.distant_subtitle_seconds" = "끄면 %d초 대기; 장거리는 에어플레인 모드 ON + 설정에서 Wi-Fi 끄기";
 "pip.step1.restore.subtitle" = "외장 캐시를 초기화하며 끄면 카운트다운이 자동 시작됩니다";
 "pip.step2.headline" = "② 시스템 위치 캐시 초기화 중";
 "pip.step2.restore.headline" = "② 외장 위치 캐시 초기화 중";
@@ -307,8 +307,9 @@
 "pip.step3.reopened.subtitle" = "외장 GPS 잠금 중, 1~2초 기다려 주세요…";
 "pip.step3.subscribed.headline" = "③ 외장 GPS 구독 완료";
 "pip.step3.subscribed.subtitle" = "목표 좌표 잠금 중, 1~2초 기다려 주세요…";
+"pip.fallback.manual" = "이 환경에서는 화면 속 화면 안내를 표시할 수 없습니다. '설정 → 개인정보 보호 및 보안 → 위치 서비스'에서 위치 서비스를 약 7초간 끈 뒤 다시 켜 주세요.";
 "pip.step3.retry_longer.headline" = "아직 잠금 안 됨 · 다시 꺼주세요";
-"pip.step3.retry_longer.subtitle" = "위치 서비스를 다시 끄면 %d초 대기합니다 (설정에서 Wi-Fi도 끄기)";
+"pip.step3.retry_longer.subtitle" = "에어플레인 모드 ON + 설정에서 Wi-Fi 끄기 후 위치 서비스를 다시 %d초 끄기";
 "pip.step3.restoring.headline" = "③ 실제 GPS 수신 중…";
 "pip.step3.restoring.subtitle" = "위치 서비스가 다시 켜졌습니다. 1~2초 기다려 주세요";
 "pip.countdown.seconds" = "%d초";
@@ -446,3 +447,17 @@
 "intent.start_coord.title" = "지정 좌표로 위치 시작";
 "intent.start_coord.desc" = "원하는 위도·경도(WGS-84 / GCJ-02 지원)로 가상 GPS를 시작합니다.";
 "Locate at (${latitude}, ${longitude})" = "좌표 (${latitude}, ${longitude})로 위치 설정";
+
+/* Shortcuts Automation */
+"settings.section.shortcut_auto" = "단축어 자동화";
+"settings.shortcut_auto.toggle" = "새로고침 시 단축어 자동 실행";
+"settings.shortcut_auto.toggle_subtitle" = "장거리 시 에어플레인 모드 ON·Wi-Fi OFF 후 위치 서비스 바로 열기";
+"settings.shortcut_auto.install_refresh" = "위치 새로고침 단축어 설치";
+"settings.shortcut_auto.install_refresh_subtitle" = "RelocRefresh.shortcut · 공유 시트에서 단축어 선택";
+"settings.shortcut_auto.install_restore" = "네트워크 복구 단축어 설치";
+"settings.shortcut_auto.install_restore_subtitle" = "RelocRestoreNet.shortcut · 에어플레인 OFF·Wi-Fi ON";
+"settings.shortcut_auto.refresh_name" = "새로고침 단축어 이름";
+"settings.shortcut_auto.restore_name" = "복구 단축어 이름";
+"settings.shortcut_auto.run_restore_now" = "지금 네트워크 복구";
+"settings.shortcut_auto.footer" = "위 버튼을 눌러 공유 시트에서 '단축어 → 단축어 추가'를 선택하세요. 활성화하면 원탭 새로고침 시 네트워크를 자동 전환하고 위치 서비스 화면으로 바로 이동합니다.";
+"map.live.restore_net_button" = "네트워크 복구 (에어플레인 OFF · Wi-Fi ON)";

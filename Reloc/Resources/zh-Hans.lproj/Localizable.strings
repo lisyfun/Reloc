@@ -295,7 +295,7 @@
 "pip.step1.headline" = "① 关闭系统「定位服务」";
 "pip.step1.subtitle" = "关闭后将自动开始 7 秒倒计时，无需手动计时";
 "pip.step1.subtitle_seconds" = "关闭后将自动开始 %d 秒倒计时，无需手动计时";
-"pip.step1.distant_subtitle_seconds" = "关闭后自动倒数 %d 秒；远距离请确认设置内 Wi-Fi 已彻底关闭";
+"pip.step1.distant_subtitle_seconds" = "远距离请先开飞行模式并在设置中关闭 Wi-Fi，关闭定位后倒数 %d 秒";
 "pip.step1.restore.subtitle" = "清空外设残留缓存，关闭后自动开始 7 秒倒计时";
 "pip.step2.headline" = "② 正在清空系统定位缓存";
 "pip.step2.restore.headline" = "② 正在清空外设残留缓存";
@@ -307,8 +307,9 @@
 "pip.step3.reopened.subtitle" = "正在极速锁定外设 GPS，请稍候 1–2 秒…";
 "pip.step3.subscribed.headline" = "③ 系统已重新订阅外设 GPS";
 "pip.step3.subscribed.subtitle" = "正在极速锁定目标坐标，请稍候 1–2 秒…";
+"pip.fallback.manual" = "当前环境无法显示画中画浮窗。请打开「设置 → 隐私与安全性 → 定位服务」，关闭定位服务约 7 秒后再重新开启。";
 "pip.step3.retry_longer.headline" = "仍未锁定 · 请再关闭一次";
-"pip.step3.retry_longer.subtitle" = "直接再次关闭「定位服务」将倒数 %d 秒，并确认设置中 Wi-Fi 已关闭";
+"pip.step3.retry_longer.subtitle" = "请先开启飞行模式并在设置中关闭 Wi-Fi，再关闭定位倒数 %d 秒";
 "pip.step3.restoring.headline" = "③ 正在重新获取本机真实定位…";
 "pip.step3.restoring.subtitle" = "已重新打开定位服务，请稍候 1–2 秒";
 "pip.countdown.seconds" = "%d 秒";
@@ -446,3 +447,17 @@
 "intent.start_coord.title" = "指定坐标定位";
 "intent.start_coord.desc" = "按自定义经纬度（支持 WGS-84 与 GCJ-02）启动虚拟外设定位，适合自动化与 NFC 联动。";
 "Locate at (${latitude}, ${longitude})" = "定位到坐标 (${latitude}, ${longitude})";
+
+/* Shortcuts Automation */
+"settings.section.shortcut_auto" = "快捷指令自动化";
+"settings.shortcut_auto.toggle" = "刷新时自动运行快捷指令";
+"settings.shortcut_auto.toggle_subtitle" = "远距离自动开飞行模式、关 Wi-Fi 并直达定位服务";
+"settings.shortcut_auto.install_refresh" = "一键安装「刷新定位」快捷指令";
+"settings.shortcut_auto.install_refresh_subtitle" = "RelocRefresh.shortcut · 分享菜单点「快捷指令」添加";
+"settings.shortcut_auto.install_restore" = "一键安装「恢复网络」快捷指令";
+"settings.shortcut_auto.install_restore_subtitle" = "RelocRestoreNet.shortcut · 关闭飞行模式并开启 Wi-Fi";
+"settings.shortcut_auto.refresh_name" = "刷新指令名称";
+"settings.shortcut_auto.restore_name" = "恢复网络指令名称";
+"settings.shortcut_auto.run_restore_now" = "立即一键恢复网络";
+"settings.shortcut_auto.footer" = "点击上方安装按钮后，在弹出菜单选择「快捷指令 → 添加快捷指令」即可。开启后，点击「一键刷新定位服务」会自动切换网络并直达系统「定位服务」开关页，只需手动关闭再开启定位开关即可。";
+"map.live.restore_net_button" = "一键恢复网络（关飞行模式 · 开 Wi-Fi）";

@@ -17,11 +17,32 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
     /// Called when the PiP guide closes, fails to start, or tears down so view-model refresh flags never stick.
     var onGuideClosed: (() -> Void)?
 
+    /// Called once per guide attempt when system PiP cannot be brought on screen (unsupported window,
+    /// unavailable content source, or start failure). Lets the UI show manual instructions instead of
+    /// failing silently.
+    var onGuideUnavailable: (() -> Void)?
+
     private var hostView: SampleBufferHostView?
     private var pipController: AVPictureInPictureController?
     private var possibleObserver: NSKeyValueObservation?
     private var dismissTimer: Timer?
     private var heartbeatTimer: Timer?
+    private var unavailableWatchdog: Timer?
+    private var startAttemptTimeoutTimer: Timer?
+    private var startRetryTimer: Timer?
+    private var didReportUnavailable = false
+    private var renderSynchronizer: AVSampleBufferRenderSynchronizer?
+    /// `AVSampleBufferVideoRenderer.Receiver` (iOS 27+) stored as Any because stored properties
+    /// cannot carry `@available`.
+    private var renderReceiverStorage: Any?
+    private var isStartingPiP = false
+    private var didReceiveWillStart = false
+    private var startSessionToken: UInt64 = 0
+    private var currentAttemptID: UInt64 = 0
+    private var startAttemptCount = 0
+    private let maxStartAttempts = 10
+    private var isRecoveringRenderPipeline = false
+    private var consecutiveRenderFailures = 0
 
     private struct RenderCacheKey: Equatable {
         let outcome: Outcome
@@ -60,6 +81,9 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         dismissTimer?.invalidate()
         dismissTimer = nil
         stopHeartbeat()
+        cancelStartRetryTimers()
+        unavailableWatchdog?.invalidate()
+        unavailableWatchdog = nil
 
         let clampedSecs = max(5, min(30, countdownSeconds))
         self.stepIndex = 1
@@ -69,28 +93,106 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
             : L10n.format("pip.step1.subtitle_seconds", clampedSecs)
         self.countdownSeconds = nil
         self.outcome = .inProgress
-        self.wantsAutoStart = true
+        self.didReportUnavailable = false
+        self.consecutiveRenderFailures = 0
+        self.isRecoveringRenderPipeline = false
+
+        // If PiP is already active on screen, reuse it seamlessly and just refresh the card.
+        if let pip = pipController, pip.isPictureInPictureActive {
+            NSLog("[Reloc] PiP guide already active; refreshing card content")
+            isActive = true
+            wantsAutoStart = false
+            isStartingPiP = false
+            didReceiveWillStart = false
+            enqueueCurrentFrame()
+            startHeartbeat()
+            return
+        }
+
+        // Tear down any stale inactive controller before starting a fresh session.
+        if pipController != nil {
+            cleanupControllerResources(stopActivePiP: false)
+        }
+
+        startSessionToken &+= 1
+        let sessionToken = startSessionToken
+        currentAttemptID &+= 1
+        startAttemptCount = 0
+        isStartingPiP = false
+        didReceiveWillStart = false
+        wantsAutoStart = true
 
         guard AVPictureInPictureController.isPictureInPictureSupported() else {
+            NSLog("[Reloc] PiP not supported on this device/runtime")
             isSupported = false
             wantsAutoStart = false
-            onGuideClosed?()
+            reportGuideUnavailable()
             return
         }
         isSupported = true
 
-        guard ensureControllerAttached() else {
+        // Configure audio session and enqueue an initial frame BEFORE creating
+        // AVPictureInPictureController so `.initial` KVO on `isPictureInPicturePossible`
+        // never races ahead of audio/frame setup.
+        configureAudioSession()
+        guard ensureHostViewAttached() else {
             wantsAutoStart = false
-            onGuideClosed?()
+            reportGuideUnavailable()
             return
         }
-        configureAudioSession()
         enqueueCurrentFrame()
+        guard ensurePiPControllerCreated() else {
+            wantsAutoStart = false
+            reportGuideUnavailable()
+            return
+        }
         startHeartbeat()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            self?.tryStartPiPIfDesired()
+        // If PiP never actually appears (common in third-party runtimes/loaders), surface a fallback
+        // instead of leaving the caller waiting silently. Give enough room for bounded retries
+        // across Pegasus XPC warm-up (~3s) plus the system PiP start transition.
+        let watchdog = Timer(timeInterval: 4.0, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self,
+                      self.startSessionToken == sessionToken,
+                      self.outcome == .inProgress,
+                      self.wantsAutoStart else { return }
+                guard !self.isActive, !self.didReceiveWillStart else { return }
+                NSLog(
+                    "[Reloc] PiP unavailable watchdog fired after 4.0s (attempts=%ld, possible=%@, active=%@)",
+                    self.startAttemptCount,
+                    self.isPossible ? "YES" : "NO",
+                    self.isActive ? "YES" : "NO"
+                )
+                self.reportGuideUnavailable()
+            }
         }
+        RunLoop.main.add(watchdog, forMode: .common)
+        unavailableWatchdog = watchdog
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self, self.startSessionToken == sessionToken else { return }
+            self.tryStartPiPIfDesired(reason: "initial_delay")
+        }
+    }
+
+    private func reportGuideUnavailable() {
+        guard !didReportUnavailable else { return }
+        didReportUnavailable = true
+        wantsAutoStart = false
+        isStartingPiP = false
+        didReceiveWillStart = false
+        unavailableWatchdog?.invalidate()
+        unavailableWatchdog = nil
+        cancelStartRetryTimers()
+        onGuideUnavailable?()
+    }
+
+    private func cancelStartRetryTimers() {
+        startAttemptTimeoutTimer?.invalidate()
+        startAttemptTimeoutTimer = nil
+        startRetryTimer?.invalidate()
+        startRetryTimer = nil
     }
 
     private func startHeartbeat() {
@@ -150,25 +252,43 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
 
     func togglePiP() {
         guard let pip = pipController else {
-            guard ensureControllerAttached() else { return }
-            configureAudioSession()
-            enqueueCurrentFrame()
+            startSessionToken &+= 1
+            let sessionToken = startSessionToken
+            currentAttemptID &+= 1
+            startAttemptCount = 0
+            isStartingPiP = false
+            didReceiveWillStart = false
             wantsAutoStart = true
+            configureAudioSession()
+            guard ensureHostViewAttached() else {
+                wantsAutoStart = false
+                return
+            }
+            enqueueCurrentFrame()
+            guard ensurePiPControllerCreated() else {
+                wantsAutoStart = false
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                self?.tryStartPiPIfDesired()
+                guard let self, self.startSessionToken == sessionToken else { return }
+                self.tryStartPiPIfDesired(reason: "toggle_pip")
             }
             return
         }
         if pip.isPictureInPictureActive {
             wantsAutoStart = false
+            cancelStartRetryTimers()
             pip.stopPictureInPicture()
-        } else if pip.isPictureInPicturePossible {
-            configureAudioSession()
-            pip.startPictureInPicture()
         } else {
-            configureAudioSession()
+            startSessionToken &+= 1
+            currentAttemptID &+= 1
+            startAttemptCount = 0
+            isStartingPiP = false
+            didReceiveWillStart = false
             wantsAutoStart = true
+            configureAudioSession()
             enqueueCurrentFrame()
+            tryStartPiPIfDesired(reason: "toggle_pip")
         }
     }
 
@@ -179,8 +299,19 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
     private func cleanupControllerResources(stopActivePiP: Bool) {
         dismissTimer?.invalidate()
         dismissTimer = nil
+        unavailableWatchdog?.invalidate()
+        unavailableWatchdog = nil
+        cancelStartRetryTimers()
         stopHeartbeat()
+        startSessionToken &+= 1
+        currentAttemptID &+= 1
+        startAttemptCount = 0
         wantsAutoStart = false
+        isStartingPiP = false
+        didReceiveWillStart = false
+        didReportUnavailable = false
+        isRecoveringRenderPipeline = false
+        consecutiveRenderFailures = 0
 
         if let pip = pipController {
             pip.delegate = nil
@@ -193,6 +324,11 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         pipController = nil
         hostView?.removeFromSuperview()
         hostView = nil
+        if #available(iOS 27.0, *) {
+            renderReceiverStorage = nil
+        }
+        renderSynchronizer?.rate = 0.0
+        renderSynchronizer = nil
         pixelBufferPool = nil
         cachedRenderKey = nil
         cachedPixelBuffer = nil
@@ -206,8 +342,12 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
 
     private func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try? session.setActive(true)
+        do {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            NSLog("[Reloc] PiP audio session setup failed: %@", String(describing: error))
+        }
     }
 
     private func deactivateAudioSession() {
@@ -215,8 +355,11 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
     }
 
     @discardableResult
-    private func ensureControllerAttached() -> Bool {
-        guard let window = Self.activeKeyWindow() else { return false }
+    private func ensureHostViewAttached() -> Bool {
+        guard let window = Self.activeKeyWindow() else {
+            NSLog("[Reloc] PiP host attach failed: no active key window")
+            return false
+        }
 
         if hostView == nil {
             let view = SampleBufferHostView(frame: CGRect(x: 16, y: 120, width: 320, height: 112))
@@ -231,6 +374,22 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
 
         guard let displayLayer = hostView?.displayLayer else { return false }
         displayLayer.videoGravity = .resizeAspect
+        displayLayer.preventsDisplaySleepDuringVideoPlayback = true
+
+        if #available(iOS 27.0, *) {
+            if renderSynchronizer == nil {
+                let synchronizer = AVSampleBufferRenderSynchronizer()
+                synchronizer.rate = 1.0
+                renderSynchronizer = synchronizer
+                renderReceiverStorage = synchronizer.sampleBufferReceiver(adding: displayLayer.sampleBufferRenderer)
+            }
+        }
+        return true
+    }
+
+    @discardableResult
+    private func ensurePiPControllerCreated() -> Bool {
+        guard let displayLayer = hostView?.displayLayer else { return false }
 
         if pipController == nil {
             let source = AVPictureInPictureController.ContentSource(
@@ -246,8 +405,16 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
                 Task { @MainActor in
                     guard let self, self.pipController === ctrl else { return }
                     self.isPossible = possible
-                    if possible {
-                        self.tryStartPiPIfDesired()
+                    NSLog(
+                        "[Reloc] PiP isPictureInPicturePossible -> %@ (wantsAutoStart=%@, isStarting=%@, willStart=%@, active=%@)",
+                        possible ? "YES" : "NO",
+                        self.wantsAutoStart ? "YES" : "NO",
+                        self.isStartingPiP ? "YES" : "NO",
+                        self.didReceiveWillStart ? "YES" : "NO",
+                        self.isActive ? "YES" : "NO"
+                    )
+                    if possible && self.wantsAutoStart && !self.isActive && !self.didReceiveWillStart && !self.isStartingPiP {
+                        self.tryStartPiPIfDesired(reason: "possible_kvo")
                     }
                 }
             }
@@ -256,19 +423,122 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         return true
     }
 
-    private func tryStartPiPIfDesired() {
+    private func tryStartPiPIfDesired(reason: String) {
         guard wantsAutoStart, let pip = pipController else { return }
-        if !pip.isPictureInPictureActive && pip.isPictureInPicturePossible {
-            pip.startPictureInPicture()
+
+        if pip.isPictureInPictureActive {
+            NSLog("[Reloc] PiP already active during tryStart (reason=%@)", reason)
+            isActive = true
+            wantsAutoStart = false
+            isStartingPiP = false
+            didReceiveWillStart = false
+            cancelStartRetryTimers()
+            unavailableWatchdog?.invalidate()
+            unavailableWatchdog = nil
+            return
         }
+
+        if didReceiveWillStart {
+            return
+        }
+
+        if isStartingPiP {
+            return
+        }
+
+        guard pip.isPictureInPicturePossible else {
+            NSLog("[Reloc] PiP not yet possible (reason=%@); scheduling retry", reason)
+            enqueueCurrentFrame()
+            scheduleStartRetry(delay: 0.25, reason: "not_possible_yet")
+            return
+        }
+
+        guard startAttemptCount < maxStartAttempts else {
+            NSLog("[Reloc] PiP exhausted %ld start attempts; reporting unavailable", maxStartAttempts)
+            reportGuideUnavailable()
+            return
+        }
+
+        startRetryTimer?.invalidate()
+        startRetryTimer = nil
+
+        startAttemptCount += 1
+        currentAttemptID &+= 1
+        let attemptID = currentAttemptID
+        let attemptNumber = startAttemptCount
+        let sessionToken = startSessionToken
+
+        isStartingPiP = true
+        didReceiveWillStart = false
+
+        NSLog(
+            "[Reloc] PiP start attempt #%ld/%ld (reason=%@, possible=%@, active=%@)",
+            attemptNumber,
+            maxStartAttempts,
+            reason,
+            pip.isPictureInPicturePossible ? "YES" : "NO",
+            pip.isPictureInPictureActive ? "YES" : "NO"
+        )
+        pip.startPictureInPicture()
+
+        // AVKit silently ignores `startPictureInPicture()` when Pegasus XPC handshake hasn't
+        // finished (`status = 0`): neither `willStart` nor `failedToStart` fires. Guard every
+        // attempt with a short timeout so we clear `isStartingPiP` and retry cleanly.
+        startAttemptTimeoutTimer?.invalidate()
+        let timeoutTimer = Timer(timeInterval: 0.25, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self,
+                      self.startSessionToken == sessionToken,
+                      self.currentAttemptID == attemptID,
+                      self.wantsAutoStart else { return }
+                self.startAttemptTimeoutTimer = nil
+                if self.didReceiveWillStart || self.isActive || self.pipController?.isPictureInPictureActive == true {
+                    return
+                }
+                NSLog(
+                    "[Reloc] PiP start attempt #%ld/%ld silent timeout (no willStart/error after 0.25s); retrying",
+                    attemptNumber,
+                    self.maxStartAttempts
+                )
+                self.isStartingPiP = false
+                self.enqueueCurrentFrame()
+                self.tryStartPiPIfDesired(reason: "silent_timeout_retry")
+            }
+        }
+        RunLoop.main.add(timeoutTimer, forMode: .common)
+        startAttemptTimeoutTimer = timeoutTimer
     }
 
-    private func enqueueCurrentFrame() {
+    private func scheduleStartRetry(delay: TimeInterval, reason: String) {
+        guard wantsAutoStart, !isActive, !didReceiveWillStart else { return }
+        let sessionToken = startSessionToken
+        startRetryTimer?.invalidate()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.startSessionToken == sessionToken else { return }
+                self.startRetryTimer = nil
+                self.tryStartPiPIfDesired(reason: reason)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        startRetryTimer = timer
+    }
+
+    private func enqueueCurrentFrame(retry: Bool = false) {
         guard let displayLayer = hostView?.displayLayer else { return }
+        if #available(iOS 27.0, *),
+           let receiver = renderReceiverStorage as? AVSampleBufferVideoRenderer.Receiver {
+            enqueueWithReceiver(receiver)
+            return
+        }
         if #available(iOS 17.0, *) {
             let renderer = displayLayer.sampleBufferRenderer
             if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
                 renderer.flush()
+            }
+            guard renderer.isReadyForMoreMediaData else {
+                scheduleFrameRetryIfNeeded(retry)
+                return
             }
             guard let buffer = renderSampleBuffer() else { return }
             renderer.enqueue(buffer)
@@ -276,8 +546,63 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
             if displayLayer.status == .failed || displayLayer.requiresFlushToResumeDecoding {
                 displayLayer.flush()
             }
+            guard displayLayer.isReadyForMoreMediaData else {
+                scheduleFrameRetryIfNeeded(retry)
+                return
+            }
             guard let buffer = renderSampleBuffer() else { return }
             displayLayer.enqueue(buffer)
+        }
+    }
+
+    /// iOS 27+ enqueue path. The system interrupts decoding whenever the layer moves into the PiP
+    /// window (and sometimes again while backgrounded); the renderer then reports
+    /// `.cancelledDueToFlushRequiredToResume`. Ignoring that leaves the PiP window permanently
+    /// blank, so always flush through the receiver and re-enqueue.
+    @available(iOS 27.0, *)
+    private func enqueueWithReceiver(_ receiver: AVSampleBufferVideoRenderer.Receiver) {
+        guard let buffer = renderSampleBuffer(usingRenderSynchronizer: true) else { return }
+        let ready = CMReadySampleBuffer<CMSampleBuffer.DynamicContent>(unsafeBuffer: buffer)
+        switch receiver.enqueueImmediately(ready) {
+        case .enqueued, .enqueuedWithDecodeFailures:
+            consecutiveRenderFailures = 0
+        case .cancelledDueToFlush:
+            // A flush from our recovery task won the race; retry shortly.
+            scheduleFrameRetryIfNeeded(false)
+        case .cancelledDueToFlushRequiredToResume:
+            consecutiveRenderFailures = 0
+            recoverRenderPipeline(receiver)
+        case .cancelledDueToError(let error):
+            consecutiveRenderFailures += 1
+            NSLog("[Reloc] PiP sample-buffer enqueue failed (%ld): %@", consecutiveRenderFailures, String(describing: error))
+            if consecutiveRenderFailures < 5 {
+                recoverRenderPipeline(receiver)
+            } else {
+                reportGuideUnavailable()
+            }
+        }
+    }
+
+    @available(iOS 27.0, *)
+    private func recoverRenderPipeline(_ receiver: AVSampleBufferVideoRenderer.Receiver) {
+        guard !isRecoveringRenderPipeline,
+              let current = renderReceiverStorage as? AVSampleBufferVideoRenderer.Receiver,
+              current === receiver else { return }
+        isRecoveringRenderPipeline = true
+        Task { @MainActor [weak self] in
+            await receiver.flush(removingDisplayedImage: false)
+            guard let self else { return }
+            self.isRecoveringRenderPipeline = false
+            guard let current = self.renderReceiverStorage as? AVSampleBufferVideoRenderer.Receiver,
+                  current === receiver else { return }
+            self.enqueueCurrentFrame()
+        }
+    }
+
+    private func scheduleFrameRetryIfNeeded(_ retry: Bool) {
+        guard !retry else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.enqueueCurrentFrame(retry: true)
         }
     }
 
@@ -303,7 +628,7 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         return pool
     }
 
-    private func renderSampleBuffer() -> CMSampleBuffer? {
+    private func renderSampleBuffer(usingRenderSynchronizer: Bool = false) -> CMSampleBuffer? {
         let width = 640
         let height = 224
 
@@ -389,9 +714,18 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         }
 
         frameCounter += 1
+        let presentationTime: CMTime
+        if usingRenderSynchronizer, let synchronizer = renderSynchronizer {
+            // The synchronizer drives the media clock. A frame timestamped in the past (as a plain
+            // frame counter would be after a few seconds) is scheduled behind the clock and may
+            // never be displayed, leaving the PiP window blank. Keep frames slightly ahead of now.
+            presentationTime = CMTimeAdd(synchronizer.currentTime(), CMTime(value: 1, timescale: 10))
+        } else {
+            presentationTime = CMTime(value: frameCounter, timescale: 30)
+        }
         var timing = CMSampleTimingInfo(
             duration: CMTime(value: 1, timescale: 30),
-            presentationTimeStamp: CMTime(value: frameCounter, timescale: 30),
+            presentationTimeStamp: presentationTime,
             decodeTimeStamp: .invalid
         )
         var sampleBuffer: CMSampleBuffer?
@@ -403,7 +737,10 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
             sampleBufferOut: &sampleBuffer
         ) == noErr, let sb = sampleBuffer else { return nil }
 
-        if let attachments = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: true) as? [NSMutableDictionary],
+        // DisplayImmediately must not be combined with an AVSampleBufferRenderSynchronizer; the
+        // synchronous timestamp above already schedules the frame for immediate display.
+        if !usingRenderSynchronizer,
+           let attachments = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: true) as? [NSMutableDictionary],
            let first = attachments.first {
             first[kCMSampleAttachmentKey_DisplayImmediately] = kCFBooleanTrue
         }
@@ -553,28 +890,58 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
     }
 
     private static func activeKeyWindow() -> UIWindow? {
-        UIApplication.shared.connectedScenes
+        let sceneWindows = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
-            .first(where: \.isKeyWindow)
-            ?? UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first
+        if let key = sceneWindows.first(where: \.isKeyWindow) {
+            return key
+        }
+        if let first = sceneWindows.first {
+            return first
+        }
+        // Third-party runtimes/loaders (e.g. LiveContainer) may host the guest UI outside the
+        // scene list that `connectedScenes` exposes to the guest bundle.
+        let legacyWindows = UIApplication.shared.windows
+        return legacyWindows.first(where: \.isKeyWindow) ?? legacyWindows.first
     }
 }
 
 extension LocationRefreshPresenter: AVPictureInPictureControllerDelegate {
+    nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        Task { @MainActor in
+            guard pictureInPictureController === self.pipController else { return }
+            self.didReceiveWillStart = true
+            self.cancelStartRetryTimers()
+            NSLog("[Reloc] PiP willStart (attempt #%ld)", self.startAttemptCount)
+            self.enqueueCurrentFrame()
+        }
+    }
+
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         Task { @MainActor in
             guard pictureInPictureController === self.pipController else { return }
+            self.isStartingPiP = false
+            self.didReceiveWillStart = false
+            self.wantsAutoStart = false
+            self.cancelStartRetryTimers()
+            self.unavailableWatchdog?.invalidate()
+            self.unavailableWatchdog = nil
             self.isActive = true
+            NSLog("[Reloc] PiP didStart (attempt #%ld)", self.startAttemptCount)
+            // Moving the layer into the PiP window flushes the renderer; the enqueue path now
+            // detects the flush requirement and recovers automatically, but push fresh frames
+            // immediately and once more after the transition settles.
+            self.enqueueCurrentFrame()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                self?.enqueueCurrentFrame()
+            }
         }
     }
 
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
         Task { @MainActor in
             guard pictureInPictureController === self.pipController else { return }
+            NSLog("[Reloc] PiP didStop")
             self.cleanupControllerResources(stopActivePiP: false)
             self.onGuideClosed?()
         }
@@ -583,8 +950,25 @@ extension LocationRefreshPresenter: AVPictureInPictureControllerDelegate {
     nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
         Task { @MainActor in
             guard pictureInPictureController === self.pipController else { return }
-            self.cleanupControllerResources(stopActivePiP: false)
-            self.onGuideClosed?()
+            self.isStartingPiP = false
+            self.didReceiveWillStart = false
+            self.startAttemptTimeoutTimer?.invalidate()
+            self.startAttemptTimeoutTimer = nil
+            NSLog(
+                "[Reloc] PiP failedToStart (attempt #%ld/%ld): %@",
+                self.startAttemptCount,
+                self.maxStartAttempts,
+                String(describing: error)
+            )
+            if self.wantsAutoStart && !self.isActive {
+                if self.startAttemptCount < self.maxStartAttempts {
+                    let backoff = min(0.4, 0.2 + 0.05 * Double(max(0, self.startAttemptCount - 1)))
+                    self.enqueueCurrentFrame()
+                    self.scheduleStartRetry(delay: backoff, reason: "failed_to_start_retry")
+                } else {
+                    self.reportGuideUnavailable()
+                }
+            }
         }
     }
 }

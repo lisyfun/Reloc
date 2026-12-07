@@ -318,6 +318,9 @@ public final class CredentialStore {
         static let lastLatitude = "reloc.lastLat"
         static let lastLongitude = "reloc.lastLon"
         static let lastAltitude = "reloc.lastAlt"
+        static let shortcutsAutomationEnabled = "reloc.shortcutsAutomationEnabled"
+        static let refreshShortcutName = "reloc.refreshShortcutName"
+        static let restoreNetShortcutName = "reloc.restoreNetShortcutName"
     }
 
     public var intervalSeconds: Double {
@@ -352,6 +355,35 @@ public final class CredentialStore {
             return defaults.bool(forKey: Keys.backgroundLocationIndicator)
         }
         set { defaults.set(newValue, forKey: Keys.backgroundLocationIndicator) }
+    }
+
+    public var shortcutsAutomationEnabled: Bool {
+        get { defaults.bool(forKey: Keys.shortcutsAutomationEnabled) }
+        set { defaults.set(newValue, forKey: Keys.shortcutsAutomationEnabled) }
+    }
+
+    public var refreshShortcutName: String {
+        get {
+            let trimmed = defaults.string(forKey: Keys.refreshShortcutName)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? "RelocRefresh" : trimmed
+        }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            defaults.set(trimmed.isEmpty ? "RelocRefresh" : trimmed, forKey: Keys.refreshShortcutName)
+        }
+    }
+
+    public var restoreNetShortcutName: String {
+        get {
+            let trimmed = defaults.string(forKey: Keys.restoreNetShortcutName)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? "RelocRestoreNet" : trimmed
+        }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            defaults.set(trimmed.isEmpty ? "RelocRestoreNet" : trimmed, forKey: Keys.restoreNetShortcutName)
+        }
     }
 
     public var appearanceMode: AppAppearanceMode {

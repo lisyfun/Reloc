@@ -88,6 +88,18 @@ public final class RelocViewModel: ObservableObject {
     @Published public var refreshCountdownPreset: RefreshCountdownPreset {
         didSet { store.refreshCountdownPreset = refreshCountdownPreset }
     }
+    @Published public var shortcutsAutomationEnabled: Bool {
+        didSet { store.shortcutsAutomationEnabled = shortcutsAutomationEnabled }
+    }
+    @Published public var refreshShortcutName: String {
+        didSet { store.refreshShortcutName = refreshShortcutName }
+    }
+    @Published public var restoreNetShortcutName: String {
+        didSet { store.restoreNetShortcutName = restoreNetShortcutName }
+    }
+    /// True after a distant refresh was launched via Apple Shortcuts (Airplane Mode ON + Wi-Fi OFF),
+    /// surfacing a 1-tap "Restore Network" button until restored or network returns.
+    @Published public var pendingNetworkRestore = false
 
     // MARK: - Target & Selected Location (WGS-84)
     /// The location currently being sent to the iPhone (or ready to send).
@@ -268,6 +280,8 @@ public final class RelocViewModel: ObservableObject {
     private var session: AccessoryLocationSession?
     private var lastKnownRealLocation: TargetLocation?
     private var lastPersistedRealLocation: TargetLocation?
+    private var refreshGuideUnavailableAlertShown = false
+    private var openSettingsGuideGeneration: UInt64 = 0
     private let networkPathMonitor = NWPathMonitor()
     private let networkPathQueue = DispatchQueue(label: "com.reloc.netpath", qos: .utility)
     private var lastNetworkSatisfied: Bool?
@@ -378,6 +392,9 @@ public final class RelocViewModel: ObservableObject {
         self.mapStyle = store.mapStyle
         self.mapSource = store.mapSource
         self.refreshCountdownPreset = store.refreshCountdownPreset
+        self.shortcutsAutomationEnabled = store.shortcutsAutomationEnabled
+        self.refreshShortcutName = store.refreshShortcutName
+        self.restoreNetShortcutName = store.restoreNetShortcutName
         self.targetLocation = store.lastTargetLocation
         let initialPreset = store.routePreset
         self.routePreset = initialPreset
@@ -405,6 +422,9 @@ public final class RelocViewModel: ObservableObject {
         LocationRefreshPresenter.shared.onGuideClosed = { [weak self] in
             self?.handleRefreshGuideClosed()
         }
+        LocationRefreshPresenter.shared.onGuideUnavailable = { [weak self] in
+            self?.handleRefreshGuideUnavailable()
+        }
 
         // Detect offline / Airplane Mode transitions so unconfirmed distant sessions immediately
         // boost NMEA acquisition and nudge CoreLocation without requiring manual retry.
@@ -414,6 +434,9 @@ public final class RelocViewModel: ObservableObject {
                 guard let self else { return }
                 let wasSatisfied = self.lastNetworkSatisfied
                 self.lastNetworkSatisfied = satisfied
+                if wasSatisfied == false && satisfied && self.pendingNetworkRestore {
+                    self.pendingNetworkRestore = false
+                }
                 if wasSatisfied == true && !satisfied,
                    self.snapshot.isRunning,
                    !self.isAccessoryLocationConfirmed,
@@ -2348,6 +2371,7 @@ public final class RelocViewModel: ObservableObject {
         refreshCountdownTask = nil
         isRestoreRefreshGuideActive = true
         isRestoringRealLocation = true
+        refreshGuideUnavailableAlertShown = false
         lastRestoreAuthStatus = coreLocation.authorizationStatus
         LocationRefreshPresenter.shared.startLocationRefreshGuide(countdownSeconds: 7, isDistant: false)
         LocationRefreshPresenter.shared.updateLocationRefresh(
@@ -2356,11 +2380,113 @@ public final class RelocViewModel: ObservableObject {
             subtitle: L10n.tr("pip.step1.restore.subtitle")
         )
         guard !skipAutoSettingsJump else { return }
-        // Let PiP enter smoothly before switching apps to Settings (avoids transition stutter).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
-            guard let self, self.isRestoreRefreshGuideActive else { return }
-            self.openLocationServicesSettings()
+        openSettingsAfterGuideStarts(isRestoreGuide: true, isDistant: false)
+    }
+
+    /// Waits until the floating PiP guide is actually on screen before switching to Settings
+    /// (or invoking the configured Apple Shortcut).
+    /// If PiP never appears (e.g. unsupported runtime), explains the manual steps instead of
+    /// staying completely silent and leaving the user in place.
+    private func openSettingsAfterGuideStarts(
+        isRestoreGuide: Bool,
+        isDistant: Bool = false,
+        attempt: Int = 0,
+        generation: UInt64? = nil
+    ) {
+        let activeGeneration: UInt64
+        if let generation {
+            activeGeneration = generation
+        } else {
+            openSettingsGuideGeneration &+= 1
+            activeGeneration = openSettingsGuideGeneration
         }
+        // Wait up to ~4.2s (21 * 0.2s) so LocationRefreshPresenter's bounded retry window + 4.0s
+        // watchdog can complete before showing the manual fallback.
+        let maxAttempts = 21
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, self.openSettingsGuideGeneration == activeGeneration else { return }
+            let guideStillActive = isRestoreGuide
+                ? self.isRestoreRefreshGuideActive
+                : (self.isLocationRefreshGuideActive && self.snapshot.isRunning)
+            guard guideStillActive else { return }
+            if LocationRefreshPresenter.shared.isActive {
+                if self.shortcutsAutomationEnabled {
+                    self.pendingNetworkRestore = true
+                    self.triggerRefreshShortcut()
+                } else if !self.isRunningInGuestLoader {
+                    self.openLocationServicesSettings()
+                }
+            } else if attempt < maxAttempts {
+                self.openSettingsAfterGuideStarts(
+                    isRestoreGuide: isRestoreGuide,
+                    isDistant: isDistant,
+                    attempt: attempt + 1,
+                    generation: activeGeneration
+                )
+            } else {
+                self.handleRefreshGuideUnavailable()
+            }
+        }
+    }
+
+    /// Invokes the user's `RelocRefresh` Apple Shortcut via `shortcuts://run-shortcut`
+    /// to turn ON Airplane Mode, turn OFF Wi-Fi, and jump directly to `prefs:root=Privacy&path=LOCATION`.
+    public func triggerRefreshShortcut() {
+        let trimmed = refreshShortcutName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? "RelocRefresh" : trimmed
+        var components = URLComponents()
+        components.scheme = "shortcuts"
+        components.host = "run-shortcut"
+        components.queryItems = [
+            URLQueryItem(name: "name", value: name),
+        ]
+        guard let url = components.url else { return }
+        UIApplication.shared.open(url, options: [:]) { [weak self] success in
+            guard !success else { return }
+            Task { @MainActor [weak self] in
+                guard let self, !self.isRunningInGuestLoader else { return }
+                self.openLocationServicesSettings()
+            }
+        }
+    }
+
+    /// Invokes the user's `RelocRestoreNet` Apple Shortcut to turn Airplane Mode OFF and Wi-Fi ON.
+    public func triggerRestoreNetworkShortcut() {
+        let trimmed = restoreNetShortcutName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? "RelocRestoreNet" : trimmed
+        pendingNetworkRestore = false
+        var components = URLComponents()
+        components.scheme = "shortcuts"
+        components.host = "run-shortcut"
+        components.queryItems = [
+            URLQueryItem(name: "name", value: name),
+        ]
+        guard let url = components.url else { return }
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+    }
+
+    /// Copies a bundled signed `.shortcut` file to a clean temporary URL with the exact filename
+    /// so iOS Share Sheet / Shortcuts can import it in one tap.
+    public func bundledShortcutTempURL(named baseName: String) -> URL? {
+        let bundled = Bundle.main.url(forResource: baseName, withExtension: "shortcut", subdirectory: "Shortcuts")
+            ?? Bundle.main.url(forResource: baseName, withExtension: "shortcut")
+        guard let sourceURL = bundled else { return nil }
+        let destURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(baseName).shortcut")
+        do {
+            if FileManager.default.fileExists(atPath: destURL.path) {
+                try FileManager.default.removeItem(at: destURL)
+            }
+            try FileManager.default.copyItem(at: sourceURL, to: destURL)
+            return destURL
+        } catch {
+            return sourceURL
+        }
+    }
+
+    /// True when the app is hosted inside a guest loader such as LiveContainer.
+    private var isRunningInGuestLoader: Bool {
+        if ProcessInfo.processInfo.processName == "LiveProcess" { return true }
+        return Bundle.main.bundlePath.contains("/Documents/Applications/")
     }
 
     private func startRestoreRefreshCountdown() {
@@ -2818,15 +2944,12 @@ public final class RelocViewModel: ObservableObject {
         isLocationRefreshGuideActive = true
         locationRefreshSawDisabled = false
         locationRefreshRetryCount = 0
+        refreshGuideUnavailableAlertShown = false
         lastRestoreAuthStatus = coreLocation.authorizationStatus
         LocationRefreshPresenter.shared.startLocationRefreshGuide(countdownSeconds: countdown, isDistant: distant)
         session?.triggerFastBurst(seconds: max(60.0, Double(countdown) + 40.0))
         guard !skipAutoSettingsJump else { return }
-        // Wait briefly for PiP to enter smoothly before switching to Settings (prevents stutter).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
-            guard let self, self.isLocationRefreshGuideActive, self.snapshot.isRunning else { return }
-            self.openLocationServicesSettings()
-        }
+        openSettingsAfterGuideStarts(isRestoreGuide: false, isDistant: distant)
     }
 
     private func handleRefreshGuideClosed() {
@@ -2856,6 +2979,15 @@ public final class RelocViewModel: ObservableObject {
             needsRestoreLocationRefresh = false
             coreLocation.stop()
         }
+    }
+
+    /// System PiP could not be shown (unsupported runtime, missing window, or start failure).
+    /// Keep the refresh session alive so manual Location Services toggling is still tracked, but
+    /// give explicit instructions instead of failing silently.
+    private func handleRefreshGuideUnavailable() {
+        guard !refreshGuideUnavailableAlertShown else { return }
+        refreshGuideUnavailableAlertShown = true
+        alertMessage = L10n.tr("pip.fallback.manual")
     }
 
     /// Actively monitors lock acquisition after the user re-enables Location Services inside the PiP guide.

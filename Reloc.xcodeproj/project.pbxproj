@@ -32,8 +32,10 @@
 		860DFC85B98B5F852C9F532C /* CoreLocation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2B0E10CE91EAA37DC5056CFE /* CoreLocation.framework */; };
 		946CDB3F3CE0DF37EB6A5259 /* RelocApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 107C87E85734440925389836 /* RelocApp.swift */; };
 		AE0A833DF62E6A10DC92536D /* PlacesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5146100BC29EEFE1D57A3AA1 /* PlacesSheet.swift */; };
+		B9198064EFFCF718AD449144 /* RelocRefresh.shortcut in Resources */ = {isa = PBXBuildFile; fileRef = B5E16C326EB48DCF726F943E /* RelocRefresh.shortcut */; };
 		BBC24FD21B0D4ECB05A9EE9B /* ConfigurationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94F5AC44A491F85A40468C5 /* ConfigurationView.swift */; };
 		BC282DDAB891FF38996E2FA3 /* RLASN1DER.m in Sources */ = {isa = PBXBuildFile; fileRef = 838BE0F1264239EB51809DAC /* RLASN1DER.m */; };
+		C114515D72E2DAE8298CC093 /* RelocRestoreNet.shortcut in Resources */ = {isa = PBXBuildFile; fileRef = 1AE2BB4DC07656D8FFE69EB8 /* RelocRestoreNet.shortcut */; };
 		C7C20C2562D2ECA1CB57F2ED /* CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C228CB38BBF6624A23FCE122 /* CredentialStore.swift */; };
 		CB5CDD966D6CBD41B143BB84 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E174E4E40873ACEF78744DF /* Assets.xcassets */; };
 		D90B08DE6CBDAB0F522476F8 /* WebMercatorMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3BA8E218C73FE7D2B1330A4 /* WebMercatorMapView.swift */; };
@@ -57,6 +59,7 @@
 		107C87E85734440925389836 /* RelocApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelocApp.swift; sourceTree = "<group>"; };
 		1667482196AAB9CC973B453C /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		18C48F0F958D64964D9D70E1 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/Localizable.strings; sourceTree = "<group>"; };
+		1AE2BB4DC07656D8FFE69EB8 /* RelocRestoreNet.shortcut */ = {isa = PBXFileReference; path = RelocRestoreNet.shortcut; sourceTree = "<group>"; };
 		1C1ADF34515318AD11ECF92B /* AccessoryLocationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessoryLocationSession.swift; sourceTree = "<group>"; };
 		1CDE08702EBA243E2EB18470 /* AVKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVKit.framework; path = System/Library/Frameworks/AVKit.framework; sourceTree = SDKROOT; };
 		28885BD2EF5E512A810D8AED /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
@@ -93,6 +96,7 @@
 		A29CCE588A1F93C53EFE95C3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		A9BE099CD59D2525A39E28BF /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		B19B347CA915F422330D5837 /* RLASN1DER.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RLASN1DER.h; sourceTree = "<group>"; };
+		B5E16C326EB48DCF726F943E /* RelocRefresh.shortcut */ = {isa = PBXFileReference; path = RelocRefresh.shortcut; sourceTree = "<group>"; };
 		B754D1F8BA54B55F5940CBB9 /* Reloc-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Reloc-Bridging-Header.h"; sourceTree = "<group>"; };
 		B926E35FCC050467E99896A1 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		C228CB38BBF6624A23FCE122 /* CredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialStore.swift; sourceTree = "<group>"; };
@@ -167,12 +171,22 @@
 			path = Swift;
 			sourceTree = "<group>";
 		};
+		37406C0D5910D40AA555737F /* Shortcuts */ = {
+			isa = PBXGroup;
+			children = (
+				B5E16C326EB48DCF726F943E /* RelocRefresh.shortcut */,
+				1AE2BB4DC07656D8FFE69EB8 /* RelocRestoreNet.shortcut */,
+			);
+			path = Shortcuts;
+			sourceTree = "<group>";
+		};
 		56201FE04B9E562F4AA54EC0 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 				5E174E4E40873ACEF78744DF /* Assets.xcassets */,
 				29EED7363A6D049A5CE8120A /* InfoPlist.strings */,
 				481BB485B1DD7DCCC2C284DF /* Localizable.strings */,
+				37406C0D5910D40AA555737F /* Shortcuts */,
 			);
 			name = Resources;
 			path = Reloc/Resources;
@@ -310,6 +324,8 @@
 				F3C52E6FF921DB3FA5A0B039 /* InfoPlist.strings in Resources */,
 				3A44DCBC187D0C070D9A15BE /* Localizable.strings in Resources */,
 				68EDA186619DF6FE38B00AF5 /* MFi in Resources */,
+				B9198064EFFCF718AD449144 /* RelocRefresh.shortcut in Resources */,
+				C114515D72E2DAE8298CC093 /* RelocRestoreNet.shortcut in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

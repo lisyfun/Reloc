@@ -295,7 +295,7 @@
 "pip.step1.headline" = "① أوقف خدمات الموقع";
 "pip.step1.subtitle" = "يبدأ العد التنازلي لـ 7 ثوانٍ تلقائيًا عند الإيقاف";
 "pip.step1.subtitle_seconds" = "يبدأ العد التنازلي لـ %d ثانية تلقائيًا عند الإيقاف";
-"pip.step1.distant_subtitle_seconds" = "مؤقت تلقائي %d ثانية؛ للمسافات >15 كم تأكد من إيقاف Wi-Fi في الإعدادات";
+"pip.step1.distant_subtitle_seconds" = "مؤقت %d ثانية؛ للمسافات البعيدة فعّل نمط الطيران وأوقف Wi-Fi في الإعدادات";
 "pip.step1.restore.subtitle" = "يمسح ذاكرة الإكسسوار المؤقتة؛ يبدأ العد التنازلي لـ 7 ثوانٍ تلقائيًا";
 "pip.step2.headline" = "② جارٍ مسح ذاكرة الموقع المؤقتة للنظام";
 "pip.step2.restore.headline" = "② جارٍ مسح ذاكرة الإكسسوار المؤقتة";
@@ -307,8 +307,9 @@
 "pip.step3.reopened.subtitle" = "جارٍ قفل GPS الإكسسوار، انتظر من 1 إلى 2 ثانية…";
 "pip.step3.subscribed.headline" = "③ تم الاشتراك في GPS الإكسسوار";
 "pip.step3.subscribed.subtitle" = "جارٍ قفل الإحداثيات المستهدفة، انتظر من 1 إلى 2 ثانية…";
+"pip.fallback.manual" = "دليل النافذة العائمة غير متاح في هذه البيئة. افتح «الإعدادات → الخصوصية والأمان → خدمات الموقع»، ثم أوقف خدمات الموقع لمدة 7 ثوانٍ تقريبًا وأعد تشغيلها.";
 "pip.step3.retry_longer.headline" = "لا يزال يُقفل · أوقف مجددًا";
-"pip.step3.retry_longer.subtitle" = "أوقف خدمات الموقع مجددًا لمدة %d ثانية وتحقق من إيقاف Wi-Fi في الإعدادات";
+"pip.step3.retry_longer.subtitle" = "فعّل نمط الطيران وأوقف Wi-Fi في الإعدادات، ثم أوقف خدمات الموقع لمدة %d ثانية";
 "pip.step3.restoring.headline" = "③ جارٍ الحصول على GPS الحقيقي…";
 "pip.step3.restoring.subtitle" = "أُعيد تفعيل خدمات الموقع، انتظر من 1 إلى 2 ثانية";
 "pip.countdown.seconds" = "%d ث";
@@ -446,3 +447,17 @@
 "intent.start_coord.title" = "بدء الموقع عند الإحداثيات";
 "intent.start_coord.desc" = "حقن GPS افتراضي عند خط عرض وطول مخصصين (يدعم WGS-84 وGCJ-02)، مثالي لاختصارات وأتمتة NFC.";
 "Locate at (${latitude}, ${longitude})" = "تحديد الموقع عند (${latitude}, ${longitude})";
+
+/* Shortcuts Automation */
+"settings.section.shortcut_auto" = "أتمتة الاختصارات";
+"settings.shortcut_auto.toggle" = "تشغيل الاختصار تلقائيًا عند التحديث";
+"settings.shortcut_auto.toggle_subtitle" = "تفعيل نمط الطيران وإيقاف Wi-Fi وفتح خدمات الموقع تلقائيًا";
+"settings.shortcut_auto.install_refresh" = "تثبيت اختصار تحديث الموقع";
+"settings.shortcut_auto.install_refresh_subtitle" = "RelocRefresh.shortcut · اختر الاختصارات من قائمة المشاركة";
+"settings.shortcut_auto.install_restore" = "تثبيت اختصار استعادة الشبكة";
+"settings.shortcut_auto.install_restore_subtitle" = "RelocRestoreNet.shortcut · إيقاف نمط الطيران وتشغيل Wi-Fi";
+"settings.shortcut_auto.refresh_name" = "اسم اختصار التحديث";
+"settings.shortcut_auto.restore_name" = "اسم اختصار استعادة الشبكة";
+"settings.shortcut_auto.run_restore_now" = "استعادة الشبكة الآن";
+"settings.shortcut_auto.footer" = "اضغط على زر التثبيت أعلاه واختر الاختصارات ← إضافة اختصار. عند التفعيل، سيقوم تحديث الموقع بضبط الشبكة تلقائيًا والانتقال مباشرةً إلى خدمات الموقع.";
+"map.live.restore_net_button" = "استعادة الشبكة (إيقاف الطيران · تشغيل Wi-Fi)";

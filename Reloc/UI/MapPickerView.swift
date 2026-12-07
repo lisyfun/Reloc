@@ -2267,21 +2267,56 @@ struct MapPickerView: View {
 
     @ViewBuilder
     private var liveTriggerStatusBanner: some View {
+        VStack(spacing: 8) {
+            liveTriggerPhaseContent
+            if viewModel.pendingNetworkRestore && viewModel.shortcutsAutomationEnabled && viewModel.injectionPhase != .activeConfirmed {
+                Button {
+                    RelocTheme.hapticMedium()
+                    viewModel.triggerRestoreNetworkShortcut()
+                } label: {
+                    Label(L10n.tr("map.live.restore_net_button"), systemImage: "wifi")
+                        .font(.caption.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(RelocTheme.emerald.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .foregroundStyle(RelocTheme.emerald)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var liveTriggerPhaseContent: some View {
         switch viewModel.injectionPhase {
         case .activeConfirmed:
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.seal.fill")
-                    .foregroundStyle(RelocTheme.emerald)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(L10n.tr("map.live.confirmed.title"))
-                        .font(.caption.weight(.bold))
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
                         .foregroundStyle(RelocTheme.emerald)
-                    Text(L10n.tr("map.live.confirmed.subtitle"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(L10n.tr("map.live.confirmed.title"))
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(RelocTheme.emerald)
+                        Text(L10n.tr("map.live.confirmed.subtitle"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
                 }
-                Spacer()
+                if viewModel.pendingNetworkRestore && viewModel.shortcutsAutomationEnabled {
+                    Button {
+                        RelocTheme.hapticMedium()
+                        viewModel.triggerRestoreNetworkShortcut()
+                    } label: {
+                        Label(L10n.tr("map.live.restore_net_button"), systemImage: "wifi")
+                            .font(.caption.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(RelocTheme.emerald, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .foregroundStyle(.white)
+                    }
+                }
             }
             .padding(10)
             .background(RelocTheme.emerald.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))

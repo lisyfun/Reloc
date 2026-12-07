@@ -149,6 +149,118 @@ struct ConfigurationView: View {
                 }
 
                 Section {
+                    Toggle(isOn: $viewModel.shortcutsAutomationEnabled) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.tr("settings.shortcut_auto.toggle"))
+                                Text(L10n.tr("settings.shortcut_auto.toggle_subtitle"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            SettingsIconBadge(systemName: "bolt.horizontal.circle.fill", color: .orange)
+                        }
+                    }
+
+                    Button {
+                        RelocTheme.hapticMedium()
+                        if let url = viewModel.bundledShortcutTempURL(named: "RelocRefresh") {
+                            viewModel.shortcutsAutomationEnabled = true
+                            sharedFileItem = SharedFileItem(url: url)
+                        }
+                    } label: {
+                        HStack {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.tr("settings.shortcut_auto.install_refresh"))
+                                        .foregroundStyle(.primary)
+                                    Text(L10n.tr("settings.shortcut_auto.install_refresh_subtitle"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                SettingsIconBadge(systemName: "airplane.circle.fill", color: RelocTheme.accent)
+                            }
+                            Spacer()
+                            Image(systemName: "square.and.arrow.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+
+                    Button {
+                        RelocTheme.hapticMedium()
+                        if let url = viewModel.bundledShortcutTempURL(named: "RelocRestoreNet") {
+                            sharedFileItem = SharedFileItem(url: url)
+                        }
+                    } label: {
+                        HStack {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.tr("settings.shortcut_auto.install_restore"))
+                                        .foregroundStyle(.primary)
+                                    Text(L10n.tr("settings.shortcut_auto.install_restore_subtitle"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                SettingsIconBadge(systemName: "wifi.circle.fill", color: RelocTheme.emerald)
+                            }
+                            Spacer()
+                            Image(systemName: "square.and.arrow.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+
+                    if viewModel.shortcutsAutomationEnabled {
+                        HStack {
+                            Text(L10n.tr("settings.shortcut_auto.refresh_name"))
+                                .font(.subheadline)
+                            Spacer()
+                            TextField("RelocRefresh", text: $viewModel.refreshShortcutName)
+                                .multilineTextAlignment(.trailing)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .foregroundStyle(.secondary)
+                        }
+
+                        HStack {
+                            Text(L10n.tr("settings.shortcut_auto.restore_name"))
+                                .font(.subheadline)
+                            Spacer()
+                            TextField("RelocRestoreNet", text: $viewModel.restoreNetShortcutName)
+                                .multilineTextAlignment(.trailing)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Button {
+                            RelocTheme.hapticLight()
+                            viewModel.triggerRestoreNetworkShortcut()
+                        } label: {
+                            HStack {
+                                Label {
+                                    Text(L10n.tr("settings.shortcut_auto.run_restore_now"))
+                                        .foregroundStyle(RelocTheme.emerald)
+                                } icon: {
+                                    SettingsIconBadge(systemName: "antenna.radiowaves.left.and.right", color: RelocTheme.emerald)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.forward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                } header: {
+                    Text(L10n.tr("settings.section.shortcut_auto"))
+                } footer: {
+                    Text(L10n.tr("settings.shortcut_auto.footer"))
+                }
+
+                Section {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L10n.tr("intent.start_favorite.title"))
