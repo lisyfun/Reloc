@@ -2429,18 +2429,36 @@ public final class RelocViewModel: ObservableObject {
         }
     }
 
-    /// Invokes the user's `RelocRefresh` Apple Shortcut via `shortcuts://run-shortcut`
-    /// to turn ON Airplane Mode, turn OFF Wi-Fi, and jump directly to `prefs:root=Privacy&path=LOCATION`.
+    /// Completion destinations for `shortcuts://x-callback-url/run-shortcut`.
+    private static let locationServicesPrefsURL = URL(string: "prefs:root=Privacy&path=LOCATION")!
+    private static let appReturnURL = URL(string: "reloc://")!
+
+    /// Builds a `shortcuts://x-callback-url/run-shortcut` URL.
+    /// The x-callback-url form (unlike plain `shortcuts://run-shortcut`) accepts
+    /// `x-success` / `x-cancel` / `x-error` callbacks, so the Shortcuts app hands control straight
+    /// back to the caller as soon as the shortcut finishes instead of lingering on its own UI.
+    private func runShortcutURL(name: String, completionURL: URL) -> URL? {
+        var components = URLComponents()
+        components.scheme = "shortcuts"
+        components.host = "x-callback-url"
+        components.path = "/run-shortcut"
+        let completion = completionURL.absoluteString
+        components.queryItems = [
+            URLQueryItem(name: "name", value: name),
+            URLQueryItem(name: "x-success", value: completion),
+            URLQueryItem(name: "x-cancel", value: completion),
+            URLQueryItem(name: "x-error", value: completion),
+        ]
+        return components.url
+    }
+
+    /// Invokes the user's `RelocRefresh` Apple Shortcut to turn ON Airplane Mode, turn OFF Wi-Fi,
+    /// and jump directly to `prefs:root=Privacy&path=LOCATION`. The callback makes the shortcut
+    /// return to Location Services even when the shortcut itself does not end with an "Open URL" action.
     public func triggerRefreshShortcut() {
         let trimmed = refreshShortcutName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? "RelocRefresh" : trimmed
-        var components = URLComponents()
-        components.scheme = "shortcuts"
-        components.host = "run-shortcut"
-        components.queryItems = [
-            URLQueryItem(name: "name", value: name),
-        ]
-        guard let url = components.url else { return }
+        guard let url = runShortcutURL(name: name, completionURL: Self.locationServicesPrefsURL) else { return }
         UIApplication.shared.open(url, options: [:]) { [weak self] success in
             guard !success else { return }
             Task { @MainActor [weak self] in
@@ -2450,18 +2468,13 @@ public final class RelocViewModel: ObservableObject {
         }
     }
 
-    /// Invokes the user's `RelocRestoreNet` Apple Shortcut to turn Airplane Mode OFF and Wi-Fi ON.
+    /// Invokes the user's `RelocRestoreNet` Apple Shortcut to turn Airplane Mode OFF and Wi-Fi ON,
+    /// then bounces back to Reloc so the user does not stay on the Shortcuts UI.
     public func triggerRestoreNetworkShortcut() {
         let trimmed = restoreNetShortcutName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? "RelocRestoreNet" : trimmed
         pendingNetworkRestore = false
-        var components = URLComponents()
-        components.scheme = "shortcuts"
-        components.host = "run-shortcut"
-        components.queryItems = [
-            URLQueryItem(name: "name", value: name),
-        ]
-        guard let url = components.url else { return }
+        guard let url = runShortcutURL(name: name, completionURL: Self.appReturnURL) else { return }
         UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
