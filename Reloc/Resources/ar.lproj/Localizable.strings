@@ -465,3 +465,34 @@
 "settings.shortcut_auto.run_restore_now" = "استعادة الشبكة الآن";
 "settings.shortcut_auto.footer" = "اضغط على زر التثبيت أعلاه واختر الاختصارات ← إضافة اختصار. عند التفعيل، سيقوم تحديث الموقع بضبط الشبكة تلقائيًا والانتقال مباشرةً إلى خدمات الموقع.";
 "map.live.restore_net_button" = "استعادة الشبكة (إيقاف الطيران · تشغيل Wi-Fi)";
+
+/* TrollStore Dual-Engine */
+"engine.trollstore.title" = "TrollStore الأصلي (CLSimulationManager)";
+"engine.trollstore.short" = "TrollStore";
+"engine.trollstore.subtitle" = "تبديل فوري · دون ارتداد · لا حاجة لـ MFi أو التحديث";
+"engine.accessory.title" = "ملحق افتراضي (CoreAccessories)";
+"engine.accessory.short" = "ملحق افتراضي";
+"engine.accessory.subtitle" = "هوية GPS خارجي · isSimulatedBySoftware = false";
+"settings.section.engine" = "محرك الموقع · TrollStore";
+"settings.engine.title" = "محرك الموقع";
+"settings.engine.footer.trollstore" = "يتحكم محرك TrollStore مباشرة في CLSimulationManager: انتقال فوري لأي مسافة دون ارتداد >15 كم ودون إيقاف خدمات الموقع. ملاحظة: يضع العلامة isSimulatedBySoftware = true.";
+"settings.engine.footer.accessory" = "يحقن المحرك الافتراضي حزم NMEA عبر CoreAccessories + iAP2 + MFi-v3 ليتعرف عليه النظام كـ GPS خارجي (isProducedByAccessory = true).";
+"settings.trollstore.status.title" = "صلاحيات TrollStore";
+"settings.trollstore.status.full" = "نشط · المحاكاة والتحديث التلقائي جاهزان";
+"settings.trollstore.status.sim_only" = "نشط · CLSimulationManager جاهز";
+"settings.trollstore.status.missing" = "غير مكتشف · قم بتثبيت .tipa عبر TrollStore";
+"settings.trollstore.auto_refresh.title" = "تبديل خدمات الموقع تلقائياً";
+"settings.trollstore.auto_refresh.subtitle" = "إيقاف وتشغيل خدمات الموقع تلقائياً أثناء التحديث دون فتح الإعدادات";
+"settings.trollstore.clear_sim.title" = "مسح محاكاة الموقع في النظام";
+"settings.trollstore.clear_sim.subtitle" = "إيقاف CLSimulationManager فوراً واستعادة GPS الحقيقي";
+"error.trollstore_unavailable" = "صلاحية محاكاة الموقع (com.apple.locationd.simulation) غير متوفرة. قم بتثبيت Reloc.tipa عبر TrollStore أو بدّل إلى الملحق الافتراضي.";
+"map.status.trollstore_confirmed" = "موقع TrollStore نشط";
+"map.status.idle_trollstore" = "TrollStore · جاهز";
+"map.status.troll_auto_refresh" = "تحديث تلقائي · %ds";
+"map.live.trollstore_confirmed.title" = "محاكاة TrollStore نشطة";
+"map.live.trollstore_confirmed.subtitle" = "تم تطبيق الإحداثيات على مستوى النظام دون ارتداد";
+"map.live.troll_auto_refresh" = "تم إيقاف خدمات الموقع تلقائياً، سيتم إعادة تشغيلها خلال %d ث…";
+"map.live.troll_auto_refresh_button" = "تحديث خدمات الموقع تلقائياً";
+"map.trollstore.persisted.title" = "محاكاة الموقع السابقة لا تزال نشطة";
+"map.trollstore.persisted.subtitle" = "لا يزال locationd يحتفظ بالإحداثيات المحاكاة";
+"map.trollstore.persisted.clear" = "استعادة";

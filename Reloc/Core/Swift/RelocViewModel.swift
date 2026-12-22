@@ -26,6 +26,39 @@ public final class RelocViewModel: ObservableObject {
 
     @Published public var selectedTab: Int = 0
 
+    @Published public var locationEngineMode: LocationEngineMode {
+        didSet { store.locationEngineMode = locationEngineMode }
+    }
+    @Published public var trollStoreAutoRefreshEnabled: Bool {
+        didSet { store.trollStoreAutoRefreshEnabled = trollStoreAutoRefreshEnabled }
+    }
+    @Published public private(set) var activeSessionEngineMode: LocationEngineMode?
+    @Published public private(set) var hasPersistedTrollStoreSimulation: Bool = false
+    @Published public private(set) var trollAutoRefreshCountdown: Int? = nil
+
+    public var isTrollStoreNativeAvailable: Bool {
+        RLTrollLocationSimulator.isSimulationAvailable()
+    }
+
+    public var canAutoToggleLocationServices: Bool {
+        RLTrollLocationSimulator.canToggleLocationServices()
+    }
+
+    public var isUsingTrollStoreEngine: Bool {
+        locationEngineMode == .trollStoreNative
+    }
+
+    public var isActiveSessionTrollStore: Bool {
+        if let active = activeSessionEngineMode {
+            return active == .trollStoreNative
+        }
+        return false
+    }
+
+    public var isEngineReady: Bool {
+        isUsingTrollStoreEngine ? isTrollStoreNativeAvailable : (mfiSigner != nil)
+    }
+
     @Published public var intervalSeconds: Double {
         didSet { store.intervalSeconds = intervalSeconds }
     }
@@ -279,7 +312,8 @@ public final class RelocViewModel: ObservableObject {
     @Published public var alertMessage: String?
 
     private var mfiSigner: RLMFiSigner?
-    private var session: AccessoryLocationSession?
+    private var session: (any LocationInjectionSession)?
+    private var trollAutoRefreshTask: Task<Void, Never>?
     private var lastKnownRealLocation: TargetLocation?
     private var lastPersistedRealLocation: TargetLocation?
     private var refreshGuideUnavailableAlertShown = false
@@ -330,7 +364,9 @@ public final class RelocViewModel: ObservableObject {
         let real: TargetLocation?
         if let cached = lastKnownRealLocation {
             real = cached
-        } else if let latest = coreLocation.latest, latest.isProducedByAccessory == false {
+        } else if let latest = coreLocation.latest,
+                  latest.isProducedByAccessory == false,
+                  latest.isSimulatedBySoftware != true {
             real = TargetLocation(latitude: latest.latitude, longitude: latest.longitude, altitude: latest.altitude)
         } else {
             real = nil
@@ -385,6 +421,9 @@ public final class RelocViewModel: ObservableObject {
     }
 
     public init() {
+        self.locationEngineMode = store.locationEngineMode
+        self.trollStoreAutoRefreshEnabled = store.trollStoreAutoRefreshEnabled
+        self.hasPersistedTrollStoreSimulation = store.trollStoreSimulationPersisted && RLTrollLocationSimulator.isSimulationAvailable()
         self.intervalSeconds = store.intervalSeconds
         self.durationSeconds = store.durationSeconds
         self.gcj02CorrectionEnabled = store.gcj02CorrectionEnabled
@@ -748,7 +787,7 @@ public final class RelocViewModel: ObservableObject {
     }
 
     public var canStartRouteSession: Bool {
-        mfiSigner != nil
+        isEngineReady
             && !snapshot.isRunning
             && !isPlanningRoute
             && plannedRoutePoints.count >= 2
@@ -1149,7 +1188,7 @@ public final class RelocViewModel: ObservableObject {
         savedRoutes.insert(route, at: 0)
         activeSavedRouteID = route.id
         store.saveSavedRoutes(savedRoutes)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func renameSavedRoute(id: UUID, newName: String) {
@@ -1157,7 +1196,7 @@ public final class RelocViewModel: ObservableObject {
         guard !trimmed.isEmpty, let idx = savedRoutes.firstIndex(where: { $0.id == id }) else { return }
         savedRoutes[idx].name = trimmed
         store.saveSavedRoutes(savedRoutes)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func deleteSavedRoute(id: UUID) {
@@ -1166,7 +1205,7 @@ public final class RelocViewModel: ObservableObject {
             activeSavedRouteID = nil
         }
         store.saveSavedRoutes(savedRoutes)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func loadSavedRoute(_ route: SavedRoute) {
@@ -1428,7 +1467,7 @@ public final class RelocViewModel: ObservableObject {
             savedRoutes = mergedRoutes
             store.saveFavorites(favorites)
             store.saveSavedRoutes(savedRoutes)
-            RelocAppShortcuts.updateAppShortcutParameters()
+            updateAppShortcutsIfAvailable()
 
             let summary = RelocBackupImportSummary(
                 addedFavorites: addedFavorites,
@@ -1632,11 +1671,29 @@ public final class RelocViewModel: ObservableObject {
         reverseGeocode(wgsLocation: targetLocation)
     }
 
+    private func updateAppShortcutsIfAvailable() {
+        if #available(iOS 16.0, *) {
+            RelocAppShortcuts.updateAppShortcutParameters()
+        }
+    }
+
     public func applyPendingLocationUpdate() {
         guard let pending = pendingLocation else { return }
         let wasConfirmed = isAccessoryLocationConfirmed
         targetLocation = pending
         pendingLocation = nil
+        if isActiveSessionTrollStore {
+            isAccessoryLocationConfirmed = true
+            needsLocationServiceRefresh = false
+            session?.notifyLocationUpdated(resetKalman: false, burstSeconds: 0)
+            recordRecent(name: selectedPlaceName, subtitle: selectedPlaceAddress, location: targetLocation)
+            persistRecoveryRecord()
+            if snapshot.isRunning {
+                injectionPhase = .activeConfirmed
+                RelocTheme.hapticSuccess()
+            }
+            return
+        }
         isAccessoryLocationConfirmed = false
         consecutiveLockLossCount = 0
         resetDeadReckoningTracker()
@@ -1994,7 +2051,7 @@ public final class RelocViewModel: ObservableObject {
     // MARK: - Session Readiness
 
     public var canStartSession: Bool {
-        mfiSigner != nil && !snapshot.isRunning
+        isEngineReady && !snapshot.isRunning
     }
 
     // MARK: - Location Injection Session
@@ -2017,7 +2074,7 @@ public final class RelocViewModel: ObservableObject {
             speedMetersPerSecond: routeSpeedMps,
             loopMode: routeLoopMode,
             realisticMotionEnabled: routeRealisticMotionEnabled,
-            waitForStartLock: true,
+            waitForStartLock: !isUsingTrollStoreEngine,
             initialProgress: routeStartProgress,
             targetTotalDistanceMeters: effectiveRouteTargetDistanceMeters,
             targetLaps: effectiveRouteTargetLaps,
@@ -2058,7 +2115,7 @@ public final class RelocViewModel: ObservableObject {
             initialLocation: targetLocation,
             maxSpeedMps: joystickSpeedMps,
             realisticMotionEnabled: routeRealisticMotionEnabled,
-            waitForStartLock: true
+            waitForStartLock: !isUsingTrollStoreEngine
         )
         controlMode = .joystick
         isRouteSessionActive = false
@@ -2100,7 +2157,17 @@ public final class RelocViewModel: ObservableObject {
         durationOverrideSeconds: TimeInterval? = nil
     ) {
         guard !snapshot.isRunning else { return }
-        guard let mfiSigner else {
+        let engine = locationEngineMode
+        if engine == .trollStoreNative {
+            guard isTrollStoreNativeAvailable else {
+                alertMessage = L10n.tr("error.trollstore_unavailable")
+                isRouteSessionActive = false
+                trajectoryProgress = nil
+                isJoystickSessionActive = false
+                joystickProgress = nil
+                return
+            }
+        } else if mfiSigner == nil {
             alertMessage = L10n.tr("error.mfi_unavailable")
             isRouteSessionActive = false
             trajectoryProgress = nil
@@ -2133,6 +2200,7 @@ public final class RelocViewModel: ObservableObject {
             durationSeconds: mode == .probe ? max(20.0, effectiveDuration) : effectiveDuration
         )
 
+        activeSessionEngineMode = engine
         isAccessoryLocationConfirmed = false
         consecutiveLockLossCount = 0
         resetDeadReckoningTracker()
@@ -2145,11 +2213,123 @@ public final class RelocViewModel: ObservableObject {
         injectionPhase = .connecting
         cancelTriggerTasks()
 
+        let sessionID = UUID()
+
+        if engine == .trollStoreNative {
+            let trollSession = TrollLocationSession(
+                id: sessionID,
+                initialLocation: targetLocation,
+                microJitterEnabled: microJitterEnabled,
+                trajectoryDriver: trajectoryDriver,
+                joystickDriver: joystickDriver,
+                onEvent: { [weak self] event in
+                    Task { @MainActor in
+                        guard let self, self.session?.id == sessionID else { return }
+                        self.appendEvent(event)
+                    }
+                },
+                onSnapshot: { [weak self] snap in
+                    Task { @MainActor in
+                        guard let self, self.session?.id == sessionID else { return }
+                        let stateChanged = self.snapshot.isRunning != snap.isRunning
+                            || self.snapshot.authenticated != snap.authenticated
+                            || self.snapshot.lastError != snap.lastError
+                        if self.isAppInForeground || stateChanged || !self.isAccessoryLocationConfirmed {
+                            self.pendingBackgroundSnapshot = nil
+                            self.snapshot = snap
+                            self.updateInjectionPhase()
+                        } else {
+                            self.pendingBackgroundSnapshot = snap
+                        }
+                        if !snap.isRunning {
+                            self.session = nil
+                            self.activeSessionEngineMode = nil
+                            self.pendingBackgroundSnapshot = nil
+                            self.pendingBackgroundTrajectoryProgress = nil
+                            self.pendingBackgroundJoystickProgress = nil
+                            self.isRouteSessionActive = false
+                            self.trajectoryProgress = nil
+                            self.isJoystickSessionActive = false
+                            self.joystickProgress = nil
+                            self.joystickCruiseLocked = false
+                            self.cancelTriggerTasks()
+                            self.keepAlive.stop()
+                            self.coreLocation.setExternalFeedActive(false)
+                            self.store.trollStoreSimulationPersisted = false
+                            self.hasPersistedTrollStoreSimulation = false
+                            if snap.lastError == nil {
+                                self.store.saveInterruptedSession(nil)
+                                self.interruptedSession = nil
+                            } else {
+                                self.interruptedSession = self.store.loadInterruptedSession()
+                            }
+                            if !self.isRestoringRealLocation {
+                                self.coreLocation.stop()
+                            }
+                            self.isAccessoryLocationConfirmed = false
+                            self.needsLocationServiceRefresh = false
+                            self.injectionPhase = .idle
+                        }
+                    }
+                },
+                onTrajectoryProgress: { [weak self] progress in
+                    Task { @MainActor in
+                        guard let self, self.session?.id == sessionID else { return }
+                        let importantTransition = self.trajectoryProgress?.isCompleted != progress.isCompleted
+                            || self.trajectoryProgress?.lapCount != progress.lapCount
+                            || self.trajectoryProgress?.isPaused != progress.isPaused
+                            || self.trajectoryProgress?.isBriefStopping != progress.isBriefStopping
+                        if self.isAppInForeground || importantTransition {
+                            self.pendingBackgroundTrajectoryProgress = nil
+                            self.trajectoryProgress = progress
+                        } else {
+                            self.pendingBackgroundTrajectoryProgress = progress
+                        }
+                    }
+                },
+                onJoystickProgress: { [weak self] progress in
+                    Task { @MainActor in
+                        guard let self, self.session?.id == sessionID else { return }
+                        let importantTransition = self.joystickProgress?.isCruiseLocked != progress.isCruiseLocked
+                            || self.joystickProgress?.isMoving != progress.isMoving
+                        if self.isAppInForeground || importantTransition {
+                            self.pendingBackgroundJoystickProgress = nil
+                            self.joystickProgress = progress
+                        } else {
+                            self.pendingBackgroundJoystickProgress = progress
+                        }
+                    }
+                },
+                onActivated: { [weak self] in
+                    Task { @MainActor in
+                        guard let self, self.session?.id == sessionID else { return }
+                        self.store.trollStoreSimulationPersisted = true
+                        self.hasPersistedTrollStoreSimulation = true
+                        self.isAccessoryLocationConfirmed = true
+                        self.needsLocationServiceRefresh = false
+                        self.injectionPhase = .activeConfirmed
+                        RelocTheme.hapticSuccess()
+                        let auth = self.coreLocation.authorizationStatus
+                        if auth == .authorizedAlways || auth == .authorizedWhenInUse {
+                            self.keepAlive.prepareForSession()
+                            self.coreLocation.setExternalFeedActive(true)
+                            self.keepAlive.activateLocationSubscription(forceRestart: false)
+                        }
+                    }
+                }
+            )
+            self.session = trollSession
+            snapshot.isRunning = true
+            trollSession.start(configuration: config)
+            return
+        }
+
+        guard let mfiSigner else { return }
+
         // Arm a temporary OS background task until iAP2 auth completes and activates pure CoreLocation
         // background keep-alive (no silent audio playback, no internal GPS wake before auth).
         keepAlive.prepareForSession()
 
-        let sessionID = UUID()
         let newSession = AccessoryLocationSession(
             id: sessionID,
             initialLocation: targetLocation,
@@ -2182,6 +2362,7 @@ public final class RelocViewModel: ObservableObject {
 
                     if !snap.isRunning {
                         self.session = nil
+                        self.activeSessionEngineMode = nil
                         self.pendingBackgroundSnapshot = nil
                         self.pendingBackgroundTrajectoryProgress = nil
                         self.pendingBackgroundJoystickProgress = nil
@@ -2280,9 +2461,11 @@ public final class RelocViewModel: ObservableObject {
     }
 
     public func stopAndRestore() {
+        let wasTrollStore = isActiveSessionTrollStore
         cancelTriggerTasks()
         let activeSession = session
         session = nil
+        activeSessionEngineMode = nil
         pendingBackgroundSnapshot = nil
         pendingBackgroundTrajectoryProgress = nil
         pendingBackgroundJoystickProgress = nil
@@ -2292,6 +2475,11 @@ public final class RelocViewModel: ObservableObject {
         joystickProgress = nil
         joystickCruiseLocked = false
         activeSession?.stop()
+        if wasTrollStore {
+            try? RLTrollLocationSimulator.shared().stopSimulation()
+            store.trollStoreSimulationPersisted = false
+            hasPersistedTrollStoreSimulation = false
+        }
         keepAlive.stop()
         coreLocation.setExternalFeedActive(false)
         snapshot.isRunning = false
@@ -2308,7 +2496,51 @@ public final class RelocViewModel: ObservableObject {
         }
         store.saveInterruptedSession(nil)
         interruptedSession = nil
-        beginRealLocationRecovery()
+        if wasTrollStore {
+            beginTrollStoreRealLocationRecovery()
+        } else {
+            beginRealLocationRecovery()
+        }
+    }
+
+    /// Force-clears any persistent TrollStore `CLSimulationManager` state (e.g. if Reloc was closed while static simulation was running).
+    public func clearPersistedTrollStoreSimulation() {
+        if snapshot.isRunning {
+            stopAndRestore()
+            return
+        }
+        do {
+            try RLTrollLocationSimulator.shared().stopSimulation()
+            store.trollStoreSimulationPersisted = false
+            hasPersistedTrollStoreSimulation = false
+            appendEvent(ProtocolEvent(
+                name: "trollstore_simulation_cleared",
+                detail: "{\"event\":\"trollstore_simulation_cleared\"}"
+            ))
+            RelocTheme.hapticSuccess()
+            beginTrollStoreRealLocationRecovery()
+        } catch {
+            alertMessage = error.localizedDescription
+        }
+    }
+
+    private func beginTrollStoreRealLocationRecovery() {
+        restoreTask?.cancel()
+        restoreNoticeTask?.cancel()
+        restoreNoticeTask = nil
+        isRestoringRealLocation = false
+        needsRestoreLocationRefresh = false
+        realLocationRestoredNotice = true
+        RelocTheme.hapticSuccess()
+        let auth = coreLocation.authorizationStatus
+        if auth == .authorizedAlways || auth == .authorizedWhenInUse {
+            coreLocation.requestOneShot()
+        }
+        restoreNoticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.realLocationRestoredNotice = false
+        }
     }
 
     // MARK: - Post-Stop Real GPS Recovery
@@ -2720,6 +2952,9 @@ public final class RelocViewModel: ObservableObject {
         refreshCountdownTask = nil
         locationStopDebounceTask?.cancel()
         locationStopDebounceTask = nil
+        trollAutoRefreshTask?.cancel()
+        trollAutoRefreshTask = nil
+        trollAutoRefreshCountdown = nil
         locationRefreshSawDisabled = false
     }
 
@@ -2890,7 +3125,9 @@ public final class RelocViewModel: ObservableObject {
     }
 
     private func evaluateCoreLocationConfirmation(_ telemetry: LiveLocationTelemetry?) {
-        if let telemetry, telemetry.isProducedByAccessory == false {
+        if let telemetry,
+           telemetry.isProducedByAccessory == false,
+           telemetry.isSimulatedBySoftware != true {
             let real = TargetLocation(latitude: telemetry.latitude, longitude: telemetry.longitude, altitude: telemetry.altitude)
             lastKnownRealLocation = real
             session?.setFallbackRealLocation(real)
@@ -2910,11 +3147,11 @@ public final class RelocViewModel: ObservableObject {
                 store.saveCachedRealLocation(real)
             }
         }
-        // Post-stop recovery check: wait until `locationd` delivers a fresh internal (non-accessory) fix.
+        // Post-stop recovery check: wait until `locationd` delivers a fresh internal (non-accessory, non-simulated) fix.
         if isRestoringRealLocation && !snapshot.isRunning {
             guard let telemetry else { return }
             let isFresh = abs(telemetry.timestamp.timeIntervalSinceNow) < 15.0
-            if isFresh && telemetry.isProducedByAccessory == false {
+            if isFresh && telemetry.isProducedByAccessory == false && telemetry.isSimulatedBySoftware != true {
                 restoreTask?.cancel()
                 restoreTask = nil
                 isRestoringRealLocation = false
@@ -2962,6 +3199,9 @@ public final class RelocViewModel: ObservableObject {
                 isAccessoryLocationConfirmed = false
                 resetDeadReckoningTracker()
             }
+            return
+        }
+        if isActiveSessionTrollStore {
             return
         }
         if coreLocation.isReducedAccuracy && !loggedReducedAccuracyForSession {
@@ -3147,6 +3387,14 @@ public final class RelocViewModel: ObservableObject {
     /// for a guaranteed 100% cache flush when `locationd` clings to a stale internal GNSS/Wi-Fi fix.
     public func launchOneTapLocationRefresh(skipAutoSettingsJump: Bool = false) {
         guard snapshot.isRunning else { return }
+        if isActiveSessionTrollStore {
+            session?.requestLinkReconnect(reason: "manual_reapply")
+            return
+        }
+        if trollStoreAutoRefreshEnabled && canAutoToggleLocationServices {
+            performTrollStoreAutoLocationRefresh()
+            return
+        }
         // Cancel background pulse/watchdog tasks immediately so they never stop CLLocationManager
         // and falsely trigger a 0xFFFC countdown before the user touches Location Services.
         cancelTriggerTasks()
@@ -3309,6 +3557,47 @@ public final class RelocViewModel: ObservableObject {
         }
     }
 
+    private func performTrollStoreAutoLocationRefresh() {
+        guard snapshot.isRunning, !isActiveSessionTrollStore else { return }
+        cancelTriggerTasks()
+        let countdown = max(5, min(30, effectiveRefreshCountdownSeconds))
+        keepAlive.beginTransientBackgroundBridge(reason: "Reloc.TrollAutoRefresh")
+        session?.triggerFastBurst(seconds: max(45.0, Double(countdown) + 30.0))
+        appendEvent(ProtocolEvent(
+            name: "trollstore_auto_refresh_started",
+            detail: "{\"event\":\"trollstore_auto_refresh_started\",\"countdown_s\":\(countdown)}"
+        ))
+        _ = RLTrollLocationSimulator.setLocationServicesEnabled(false)
+        trollAutoRefreshCountdown = countdown
+        trollAutoRefreshTask = Task { @MainActor [weak self] in
+            for remaining in stride(from: countdown, through: 1, by: -1) {
+                guard !Task.isCancelled, let self, self.snapshot.isRunning else {
+                    _ = RLTrollLocationSimulator.setLocationServicesEnabled(true)
+                    return
+                }
+                self.trollAutoRefreshCountdown = remaining
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            guard let self else {
+                _ = RLTrollLocationSimulator.setLocationServicesEnabled(true)
+                return
+            }
+            self.trollAutoRefreshCountdown = nil
+            _ = RLTrollLocationSimulator.setLocationServicesEnabled(true)
+            self.appendEvent(ProtocolEvent(
+                name: "trollstore_auto_refresh_reenabled",
+                detail: "{\"event\":\"trollstore_auto_refresh_reenabled\"}"
+            ))
+            guard !Task.isCancelled, self.snapshot.isRunning else { return }
+            RelocTheme.hapticMedium()
+            self.session?.triggerFastBurst(seconds: 25.0)
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled, self.snapshot.isRunning else { return }
+            self.keepAlive.refreshAfterLocationToggle()
+            self.scheduleLockWatchdog()
+        }
+    }
+
     public func openLocationServicesSettings() {
         let candidates = [
             "App-Prefs:root=Privacy&path=LOCATION",
@@ -3365,7 +3654,7 @@ public final class RelocViewModel: ObservableObject {
             )
         }
         store.saveFavorites(favorites)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func toggleFavorite(forRecent recent: RecentLocation) {
@@ -3384,7 +3673,7 @@ public final class RelocViewModel: ObservableObject {
             )
         }
         store.saveFavorites(favorites)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func saveCurrentAsFavorite(name: String, group: String? = nil, note: String? = nil) {
@@ -3404,7 +3693,7 @@ public final class RelocViewModel: ObservableObject {
             at: 0
         )
         store.saveFavorites(favorites)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func updateFavorite(
@@ -3437,7 +3726,7 @@ public final class RelocViewModel: ObservableObject {
             altitude: min(50_000.0, max(-500.0, altitude))
         )
         store.saveFavorites(favorites)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func renameFavorite(id: UUID, newName: String) {
@@ -3445,19 +3734,19 @@ public final class RelocViewModel: ObservableObject {
         guard !trimmed.isEmpty, let idx = favorites.firstIndex(where: { $0.id == id }) else { return }
         favorites[idx].name = trimmed
         store.saveFavorites(favorites)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func deleteFavorite(at offsets: IndexSet) {
         favorites.remove(atOffsets: offsets)
         store.saveFavorites(favorites)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func deleteFavorite(id: UUID) {
         favorites.removeAll { $0.id == id }
         store.saveFavorites(favorites)
-        RelocAppShortcuts.updateAppShortcutParameters()
+        updateAppShortcutsIfAvailable()
     }
 
     public func recordRecent(name: String, subtitle: String?, location: TargetLocation) {
@@ -3502,7 +3791,7 @@ public final class RelocViewModel: ObservableObject {
     // MARK: - Shortcuts (App Intents) & URL Scheme Helpers
 
     public var isMFiSignerReady: Bool {
-        mfiSigner != nil
+        isEngineReady
     }
 
     /// Tears down an active session cleanly without launching real-GPS recovery so a Shortcut
@@ -3515,8 +3804,10 @@ public final class RelocViewModel: ObservableObject {
             isRestoreRefreshGuideActive = false
             LocationRefreshPresenter.shared.teardown()
         }
+        let wasTrollStore = isActiveSessionTrollStore
         let activeSession = session
         session = nil
+        activeSessionEngineMode = nil
         pendingBackgroundSnapshot = nil
         pendingBackgroundTrajectoryProgress = nil
         pendingBackgroundJoystickProgress = nil
@@ -3526,6 +3817,11 @@ public final class RelocViewModel: ObservableObject {
         joystickProgress = nil
         joystickCruiseLocked = false
         activeSession?.stop()
+        if wasTrollStore {
+            try? RLTrollLocationSimulator.shared().stopSimulation()
+            store.trollStoreSimulationPersisted = false
+            hasPersistedTrollStoreSimulation = false
+        }
         keepAlive.stop()
         coreLocation.setExternalFeedActive(false)
         snapshot.isRunning = false
@@ -3694,7 +3990,7 @@ public final class RelocViewModel: ObservableObject {
                     resolveAltitude: parsedAlt == nil
                 )
                 guard !Task.isCancelled else { return }
-                if autoRefresh {
+                if autoRefresh && !self.isUsingTrollStoreEngine {
                     await self.waitForShortcutAuthReady(timeoutSeconds: 2.5)
                     guard !Task.isCancelled else { return }
                     if self.snapshot.isRunning {
@@ -3713,7 +4009,7 @@ public final class RelocViewModel: ObservableObject {
                     self.alertMessage = L10n.tr("intent.error.route_not_found")
                     return
                 }
-                if autoRefresh {
+                if autoRefresh && !self.isUsingTrollStoreEngine {
                     await self.waitForShortcutAuthReady(timeoutSeconds: 2.5)
                     guard !Task.isCancelled else { return }
                     if self.snapshot.isRunning {
@@ -3746,7 +4042,7 @@ public final class RelocViewModel: ObservableObject {
                         subtitle: fav.subtitle
                     )
                     guard !Task.isCancelled else { return }
-                    if autoRefresh {
+                    if autoRefresh && !self.isUsingTrollStoreEngine {
                         await self.waitForShortcutAuthReady(timeoutSeconds: 2.5)
                         guard !Task.isCancelled else { return }
                         if self.snapshot.isRunning {

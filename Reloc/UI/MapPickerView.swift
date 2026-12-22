@@ -214,7 +214,9 @@ struct MapPickerView: View {
                     } else {
                         topStatusRow
 
-                        if let interrupted = viewModel.interruptedSession, !viewModel.snapshot.isRunning {
+                        if viewModel.hasPersistedTrollStoreSimulation && !viewModel.snapshot.isRunning {
+                            persistedTrollStoreBanner
+                        } else if let interrupted = viewModel.interruptedSession, !viewModel.snapshot.isRunning {
                             interruptedRecoveryBanner(interrupted)
                         }
                     }
@@ -225,7 +227,7 @@ struct MapPickerView: View {
             .padding(.top, 8)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .toolbarBackground(.hidden, for: .tabBar)
+        .relocHideTabBarBackground()
         .relocOnChange(of: searchText) { newValue in
             handleSearchTextChange(newValue)
         }
@@ -275,12 +277,10 @@ struct MapPickerView: View {
                 AntiSnapbackRulesSheet()
             case .routeGoal:
                 RouteGoalSheet(viewModel: viewModel)
-                    .presentationDetents([.fraction(0.62), .large])
-                    .presentationDragIndicator(.visible)
+                    .relocSheetDetents(fraction: 0.62)
             case .paceEditor:
                 RoutePaceSheet(viewModel: viewModel)
-                    .presentationDetents([.fraction(0.56), .large])
-                    .presentationDragIndicator(.visible)
+                    .relocSheetDetents(fraction: 0.56)
             }
         }
         .onAppear {
@@ -297,7 +297,9 @@ struct MapPickerView: View {
         }
         .relocOnChange(of: viewModel.coreLocation.latest) { latest in
             guard pendingFlyToRealLocation, !viewModel.snapshot.isRunning,
-                  let latest, latest.isProducedByAccessory != true else { return }
+                  let latest,
+                  latest.isProducedByAccessory != true,
+                  latest.isSimulatedBySoftware != true else { return }
             pendingFlyToRealLocation = false
             cameraTarget = viewModel.toMapCoordinate(
                 CLLocationCoordinate2D(latitude: latest.latitude, longitude: latest.longitude)
@@ -312,19 +314,23 @@ struct MapPickerView: View {
         } message: {
             Text(L10n.tr("map.stop_confirm.message"))
         }
-        .alert(L10n.tr("route.save.title"), isPresented: $showSaveRouteAlert) {
-            TextField(L10n.tr("route.save.placeholder"), text: $saveRouteName)
-            Button(L10n.tr("common.cancel"), role: .cancel) {
-                saveRouteName = ""
-            }
-            Button(L10n.tr("common.save")) {
-                viewModel.saveCurrentRoute(name: saveRouteName)
+        .relocTextInputAlert(
+            title: L10n.tr("route.save.title"),
+            message: L10n.tr("route.save.message"),
+            placeholder: L10n.tr("route.save.placeholder"),
+            confirmTitle: L10n.tr("common.save"),
+            cancelTitle: L10n.tr("common.cancel"),
+            isPresented: $showSaveRouteAlert,
+            text: $saveRouteName,
+            onConfirm: { finalName in
+                viewModel.saveCurrentRoute(name: finalName)
                 saveRouteName = ""
                 RelocTheme.hapticSuccess()
+            },
+            onCancel: {
+                saveRouteName = ""
             }
-        } message: {
-            Text(L10n.tr("route.save.message"))
-        }
+        )
     }
 
     // MARK: - Top Search Bar & Status Row
@@ -742,9 +748,14 @@ struct MapPickerView: View {
     }
 
     private var statusPillTitle: String {
+        if let autoCountdown = viewModel.trollAutoRefreshCountdown {
+            return L10n.format("map.status.troll_auto_refresh", autoCountdown)
+        }
         switch viewModel.injectionPhase {
         case .activeConfirmed:
-            return L10n.tr("map.status.confirmed")
+            return viewModel.isActiveSessionTrollStore
+                ? L10n.tr("map.status.trollstore_confirmed")
+                : L10n.tr("map.status.confirmed")
         case .injectingPendingLock:
             return viewModel.needsLocationServiceRefresh
                 ? L10n.format("map.status.pending_refresh", viewModel.snapshot.packetsAcknowledged)
@@ -754,7 +765,9 @@ struct MapPickerView: View {
         case .connecting:
             return L10n.tr("map.status.connecting")
         case .idle:
-            return L10n.tr("map.status.idle")
+            return viewModel.isUsingTrollStoreEngine
+                ? L10n.tr("map.status.idle_trollstore")
+                : L10n.tr("map.status.idle")
         }
     }
 
@@ -866,21 +879,35 @@ struct MapPickerView: View {
     private var searchDropdownCard: some View {
         Group {
             if !searchResults.isEmpty {
-                ViewThatFits(in: .vertical) {
-                    searchResultsContent
+                if #available(iOS 16.0, *) {
+                    ViewThatFits(in: .vertical) {
+                        searchResultsContent
+                        ScrollView {
+                            searchResultsContent
+                        }
+                    }
+                    .frame(maxHeight: 240)
+                } else {
                     ScrollView {
                         searchResultsContent
                     }
+                    .frame(height: min(CGFloat(min(searchResults.count, 6)) * 56.0, 240.0))
                 }
-                .frame(maxHeight: 240)
             } else if !searchCompleter.suggestions.isEmpty {
-                ViewThatFits(in: .vertical) {
-                    searchCompletionsContent
+                if #available(iOS 16.0, *) {
+                    ViewThatFits(in: .vertical) {
+                        searchCompletionsContent
+                        ScrollView {
+                            searchCompletionsContent
+                        }
+                    }
+                    .frame(maxHeight: 240)
+                } else {
                     ScrollView {
                         searchCompletionsContent
                     }
+                    .frame(height: min(CGFloat(min(searchCompleter.suggestions.count, 6)) * 56.0, 240.0))
                 }
-                .frame(maxHeight: 240)
             } else if let message = searchStatusMessage {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -907,6 +934,34 @@ struct MapPickerView: View {
                 .allowsHitTesting(false)
         )
         .shadow(color: .black.opacity(0.14), radius: 12, y: 6)
+    }
+
+    private var persistedTrollStoreBanner: some View {
+        HStack(spacing: 10) {
+            SettingsIconBadge(systemName: "bolt.fill", color: RelocTheme.emerald)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(L10n.tr("map.trollstore.persisted.title"))
+                    .font(.caption.weight(.bold))
+                Text(L10n.tr("map.trollstore.persisted.subtitle"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button(L10n.tr("map.trollstore.persisted.clear")) {
+                RelocTheme.hapticMedium()
+                viewModel.clearPersistedTrollStoreSimulation()
+            }
+            .font(.caption.weight(.bold))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(RelocTheme.crimson, in: Capsule())
+            .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(RelocTheme.emerald.opacity(0.35), lineWidth: 0.8))
     }
 
     private func interruptedRecoveryBanner(_ record: InterruptedSessionRecord) -> some View {
@@ -1118,7 +1173,7 @@ struct MapPickerView: View {
                     .font(.caption)
                     .foregroundStyle(RelocTheme.crimson)
                     .lineLimit(2)
-            } else if viewModel.isInspectedLocationDistant, let distMeters = viewModel.distanceFromRealLocationMeters {
+            } else if !viewModel.isUsingTrollStoreEngine, viewModel.isInspectedLocationDistant, let distMeters = viewModel.distanceFromRealLocationMeters {
                 distantLocationWarningBanner(distMeters)
             }
 
@@ -1307,7 +1362,7 @@ struct MapPickerView: View {
                 liveTriggerStatusBanner
             } else if viewModel.isRestoringRealLocation {
                 restoreLocationStatusBanner
-            } else if viewModel.isInspectedLocationDistant, let distMeters = viewModel.distanceFromRealLocationMeters {
+            } else if !viewModel.isUsingTrollStoreEngine, viewModel.isInspectedLocationDistant, let distMeters = viewModel.distanceFromRealLocationMeters {
                 distantLocationWarningBanner(distMeters)
             }
 
@@ -2303,17 +2358,36 @@ struct MapPickerView: View {
 
     @ViewBuilder
     private var liveTriggerPhaseContent: some View {
+        if let autoCountdown = viewModel.trollAutoRefreshCountdown {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(L10n.format("map.live.troll_auto_refresh", autoCountdown))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(RelocTheme.amber)
+                Spacer()
+            }
+            .padding(10)
+            .background(RelocTheme.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else {
         switch viewModel.injectionPhase {
         case .activeConfirmed:
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal.fill")
+                    Image(systemName: viewModel.isActiveSessionTrollStore ? "bolt.circle.fill" : "checkmark.seal.fill")
                         .foregroundStyle(RelocTheme.emerald)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(L10n.tr("map.live.confirmed.title"))
+                        Text(
+                            viewModel.isActiveSessionTrollStore
+                                ? L10n.tr("map.live.trollstore_confirmed.title")
+                                : L10n.tr("map.live.confirmed.title")
+                        )
                             .font(.caption.weight(.bold))
                             .foregroundStyle(RelocTheme.emerald)
-                        Text(L10n.tr("map.live.confirmed.subtitle"))
+                        Text(
+                            viewModel.isActiveSessionTrollStore
+                                ? L10n.tr("map.live.trollstore_confirmed.subtitle")
+                                : L10n.tr("map.live.confirmed.subtitle")
+                        )
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -2357,7 +2431,14 @@ struct MapPickerView: View {
                         RelocTheme.hapticMedium()
                         viewModel.launchOneTapLocationRefresh()
                     } label: {
-                        Label(L10n.tr("map.live.refresh_button"), systemImage: "pip.enter")
+                        Label(
+                            viewModel.trollStoreAutoRefreshEnabled && viewModel.canAutoToggleLocationServices
+                                ? L10n.tr("map.live.troll_auto_refresh_button")
+                                : L10n.tr("map.live.refresh_button"),
+                            systemImage: viewModel.trollStoreAutoRefreshEnabled && viewModel.canAutoToggleLocationServices
+                                ? "bolt.fill"
+                                : "pip.enter"
+                        )
                             .font(.caption.weight(.bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
@@ -2393,7 +2474,7 @@ struct MapPickerView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 Spacer()
-                if viewModel.snapshot.authenticated {
+                if viewModel.snapshot.authenticated && !viewModel.isActiveSessionTrollStore {
                     Button(L10n.tr("map.live.force_refresh")) {
                         RelocTheme.hapticLight()
                         viewModel.launchOneTapLocationRefresh()
@@ -2407,6 +2488,7 @@ struct MapPickerView: View {
             }
             .padding(9)
             .background(RelocTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
         }
     }
 
@@ -3587,7 +3669,11 @@ private struct InteractiveMKMapView: UIViewRepresentable {
                 case .end:
                     view.markerTintColor = UIColor(RelocTheme.crimson)
                     view.glyphText = nil
-                    view.glyphImage = UIImage(systemName: "flag.checkered")
+                    if #available(iOS 16.0, *) {
+                        view.glyphImage = UIImage(systemName: "flag.checkered")
+                    } else {
+                        view.glyphImage = UIImage(systemName: "flag.fill")
+                    }
                 case .via(let number):
                     view.markerTintColor = UIColor(RelocTheme.accent)
                     view.glyphImage = nil
@@ -3651,7 +3737,7 @@ private struct RouteGoalSheet: View {
     private let lapPresets: [Int] = [2, 3, 5, 8, 10]
 
     var body: some View {
-        NavigationStack {
+        RelocNavigationContainer {
             Form {
                 Section {
                     Picker(L10n.tr("route.goal.mode.label"), selection: $viewModel.routeStopGoalKind) {
@@ -3781,7 +3867,7 @@ private struct RoutePaceSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        RelocNavigationContainer {
             Form {
                 Section {
                     VStack(spacing: 6) {
@@ -4046,7 +4132,7 @@ private struct ManualCoordinateSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        RelocNavigationContainer {
             Form {
                 Section {
                     Picker(L10n.tr("manual.datum.label"), selection: $datum) {
@@ -4118,7 +4204,9 @@ private struct ManualCoordinateSheet: View {
                                 )
                                 viewModel.favorites.insert(fav, at: 0)
                                 viewModel.store.saveFavorites(viewModel.favorites)
-                                RelocAppShortcuts.updateAppShortcutParameters()
+                                if #available(iOS 16.0, *) {
+                                    RelocAppShortcuts.updateAppShortcutParameters()
+                                }
                             }
                         } else if viewModel.isJoystickSessionActive || viewModel.isRouteSessionActive {
                             onApply(viewModel.toMapCoordinate(wgs))

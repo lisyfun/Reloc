@@ -465,3 +465,34 @@
 "settings.shortcut_auto.run_restore_now" = "지금 네트워크 복구";
 "settings.shortcut_auto.footer" = "위 버튼을 눌러 공유 시트에서 '단축어 → 단축어 추가'를 선택하세요. 활성화하면 원탭 새로고침 시 네트워크를 자동 전환하고 위치 서비스 화면으로 바로 이동합니다.";
 "map.live.restore_net_button" = "네트워크 복구 (에어플레인 OFF · Wi-Fi ON)";
+
+/* TrollStore Dual-Engine */
+"engine.trollstore.title" = "TrollStore 네이티브 (CLSimulationManager)";
+"engine.trollstore.short" = "TrollStore";
+"engine.trollstore.subtitle" = "즉시 적용 · 되돌림 없음 · 새로고침/MFi 불필요";
+"engine.accessory.title" = "가상 액세서리 (CoreAccessories)";
+"engine.accessory.short" = "가상 액세서리";
+"engine.accessory.subtitle" = "외부 GPS 인식 · isSimulatedBySoftware = false";
+"settings.section.engine" = "위치 엔진 · TrollStore";
+"settings.engine.title" = "위치 엔진";
+"settings.engine.footer.trollstore" = "TrollStore 네이티브 엔진은 시스템 CLSimulationManager를 직접 호출합니다. 15 km 이상 원거리에서도 되돌림이 없으며 위치 서비스 재시작이 필요 없습니다(isSimulatedBySoftware = true).";
+"settings.engine.footer.accessory" = "가상 액세서리 엔진은 CoreAccessories + iAP2 + MFi-v3로 NMEA를 주입하여 표준 외부 GPS로 인식됩니다(isProducedByAccessory = true).";
+"settings.trollstore.status.title" = "TrollStore 권한 상태";
+"settings.trollstore.status.full" = "활성 · 시스템 시뮬레이션 및 자동 새로고침 지원";
+"settings.trollstore.status.sim_only" = "활성 · CLSimulationManager 준비됨";
+"settings.trollstore.status.missing" = "감지되지 않음 · TrollStore로 .tipa를 설치하세요";
+"settings.trollstore.auto_refresh.title" = "위치 서비스 자동 전환";
+"settings.trollstore.auto_refresh.subtitle" = "액세서리 새로고침 시 설정 앱 이동 없이 자동으로 껐다 켭니다";
+"settings.trollstore.clear_sim.title" = "시스템 시뮬레이션 위치 초기화";
+"settings.trollstore.clear_sim.subtitle" = "CLSimulationManager를 강제 중지하고 실제 GPS로 즉시 복구합니다";
+"error.trollstore_unavailable" = "TrollStore 위치 시뮬레이션 권한(com.apple.locationd.simulation)이 없습니다. TrollStore로 .tipa를 설치하거나 설정에서 가상 액세서리 엔진으로 전환하세요.";
+"map.status.trollstore_confirmed" = "TrollStore 활성";
+"map.status.idle_trollstore" = "TrollStore · 준비";
+"map.status.troll_auto_refresh" = "자동 새로고침 · %ds";
+"map.live.trollstore_confirmed.title" = "TrollStore 위치 시뮬레이션 활성";
+"map.live.trollstore_confirmed.subtitle" = "원거리 제한 없이 시스템 전역에 즉시 적용됨";
+"map.live.troll_auto_refresh" = "위치 서비스를 자동으로 껐습니다. %d초 후 자동으로 다시 켭니다…";
+"map.live.troll_auto_refresh_button" = "위치 서비스 자동 새로고침";
+"map.trollstore.persisted.title" = "이전 시뮬레이션 위치가 시스템에 유지 중";
+"map.trollstore.persisted.subtitle" = "locationd가 이전 좌표를 유지하고 있습니다";
+"map.trollstore.persisted.clear" = "복구";

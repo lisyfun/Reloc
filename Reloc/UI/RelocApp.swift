@@ -6,7 +6,9 @@ struct RelocApp: App {
     @ObservedObject private var viewModel = RelocViewModel.shared
 
     init() {
-        RelocAppShortcuts.updateAppShortcutParameters()
+        if #available(iOS 16.0, *) {
+            RelocAppShortcuts.updateAppShortcutParameters()
+        }
         RelocViewModel.applyLayoutDirection(isRTL: RelocViewModel.shared.appLanguage.isRTL)
     }
 

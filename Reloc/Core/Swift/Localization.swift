@@ -72,7 +72,7 @@ public enum AppLanguage: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     public var isRTL: Bool {
-        Locale.Language(identifier: resolvedCode).characterDirection == .rightToLeft
+        Locale.characterDirection(forLanguage: resolvedCode) == .rightToLeft
     }
 }
 

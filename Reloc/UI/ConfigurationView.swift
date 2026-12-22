@@ -8,9 +8,106 @@ struct ConfigurationView: View {
     @State private var showProxyRulesSheet = false
     @State private var sharedFileItem: SharedFileItem?
 
+    private var dynamicIslandIconName: String {
+        if #available(iOS 16.0, *) {
+            return "platter.filled.top.iphone"
+        }
+        return "iphone"
+    }
+
     var body: some View {
-        NavigationStack {
+        RelocNavigationContainer {
             Form {
+                Section {
+                    Picker(selection: $viewModel.locationEngineMode) {
+                        ForEach(LocationEngineMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.tr("settings.engine.title"))
+                                Text(viewModel.locationEngineMode.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            SettingsIconBadge(
+                                systemName: viewModel.isUsingTrollStoreEngine ? "bolt.fill" : "antenna.radiowaves.left.and.right",
+                                color: viewModel.isUsingTrollStoreEngine ? RelocTheme.emerald : RelocTheme.accent
+                            )
+                        }
+                    }
+                    .disabled(viewModel.snapshot.isRunning)
+
+                    HStack(spacing: 10) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.tr("settings.trollstore.status.title"))
+                                Text(
+                                    viewModel.isTrollStoreNativeAvailable
+                                        ? (viewModel.canAutoToggleLocationServices
+                                            ? L10n.tr("settings.trollstore.status.full")
+                                            : L10n.tr("settings.trollstore.status.sim_only"))
+                                        : L10n.tr("settings.trollstore.status.missing")
+                                )
+                                .font(.caption)
+                                .foregroundStyle(viewModel.isTrollStoreNativeAvailable ? RelocTheme.emerald : RelocTheme.amber)
+                            }
+                        } icon: {
+                            SettingsIconBadge(
+                                systemName: viewModel.isTrollStoreNativeAvailable ? "checkmark.shield.fill" : "exclamationmark.triangle.fill",
+                                color: viewModel.isTrollStoreNativeAvailable ? RelocTheme.emerald : RelocTheme.amber
+                            )
+                        }
+                    }
+
+                    if !viewModel.isUsingTrollStoreEngine && viewModel.canAutoToggleLocationServices {
+                        Toggle(isOn: $viewModel.trollStoreAutoRefreshEnabled) {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L10n.tr("settings.trollstore.auto_refresh.title"))
+                                    Text(L10n.tr("settings.trollstore.auto_refresh.subtitle"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                SettingsIconBadge(systemName: "arrow.triangle.2.circlepath", color: .orange)
+                            }
+                        }
+                    }
+
+                    if viewModel.isTrollStoreNativeAvailable {
+                        Button {
+                            RelocTheme.hapticMedium()
+                            viewModel.clearPersistedTrollStoreSimulation()
+                        } label: {
+                            HStack {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(L10n.tr("settings.trollstore.clear_sim.title"))
+                                            .foregroundStyle(RelocTheme.crimson)
+                                        Text(L10n.tr("settings.trollstore.clear_sim.subtitle"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    SettingsIconBadge(systemName: "location.slash.fill", color: RelocTheme.crimson)
+                                }
+                                Spacer()
+                            }
+                        }
+                    }
+                } header: {
+                    Text(L10n.tr("settings.section.engine"))
+                } footer: {
+                    Text(
+                        viewModel.isUsingTrollStoreEngine
+                            ? L10n.tr("settings.engine.footer.trollstore")
+                            : L10n.tr("settings.engine.footer.accessory")
+                    )
+                }
+
                 Section {
                     Stepper(value: $viewModel.intervalSeconds, in: 1.0...10.0, step: 0.5) {
                         Label {
@@ -74,45 +171,47 @@ struct ConfigurationView: View {
                                 )
                             }
                         } icon: {
-                            SettingsIconBadge(systemName: "platter.filled.top.iphone", color: .cyan)
+                            SettingsIconBadge(systemName: dynamicIslandIconName, color: .cyan)
                         }
                     }
 
-                    Picker(selection: $viewModel.refreshCountdownPreset) {
-                        ForEach(RefreshCountdownPreset.allCases) { preset in
-                            Text(preset.title).tag(preset)
-                        }
-                    } label: {
-                        Label {
-                            Text(L10n.tr("settings.refresh_countdown.title"))
-                        } icon: {
-                            SettingsIconBadge(systemName: "clock.arrow.circlepath", color: .orange)
-                        }
-                    }
-
-                    Button {
-                        RelocTheme.hapticLight()
-                        showProxyRulesSheet = true
-                    } label: {
-                        HStack {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L10n.tr("settings.proxy_rules.title"))
-                                        .foregroundStyle(.primary)
-                                    Text(L10n.tr("settings.proxy_rules.subtitle"))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            } icon: {
-                                SettingsIconBadge(systemName: "shield.lefthalf.filled", color: RelocTheme.emerald)
+                    if !viewModel.isUsingTrollStoreEngine {
+                        Picker(selection: $viewModel.refreshCountdownPreset) {
+                            ForEach(RefreshCountdownPreset.allCases) { preset in
+                                Text(preset.title).tag(preset)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.forward")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
+                        } label: {
+                            Label {
+                                Text(L10n.tr("settings.refresh_countdown.title"))
+                            } icon: {
+                                SettingsIconBadge(systemName: "clock.arrow.circlepath", color: .orange)
+                            }
                         }
+
+                        Button {
+                            RelocTheme.hapticLight()
+                            showProxyRulesSheet = true
+                        } label: {
+                            HStack {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(L10n.tr("settings.proxy_rules.title"))
+                                            .foregroundStyle(.primary)
+                                        Text(L10n.tr("settings.proxy_rules.subtitle"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                } icon: {
+                                    SettingsIconBadge(systemName: "shield.lefthalf.filled", color: RelocTheme.emerald)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.forward")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .tint(.primary)
                     }
-                    .tint(.primary)
 
                     HStack(spacing: 10) {
                         Label {
@@ -148,8 +247,9 @@ struct ConfigurationView: View {
                     Text(L10n.tr("settings.background_mode.footer"))
                 }
 
-                Section {
-                    Toggle(isOn: $viewModel.shortcutsAutomationEnabled) {
+                if !viewModel.isUsingTrollStoreEngine {
+                    Section {
+                        Toggle(isOn: $viewModel.shortcutsAutomationEnabled) {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(L10n.tr("settings.shortcut_auto.toggle"))
@@ -254,16 +354,18 @@ struct ConfigurationView: View {
                             }
                         }
                     }
-                } header: {
-                    Text(L10n.tr("settings.section.shortcut_auto"))
-                } footer: {
-                    Text(L10n.tr("settings.shortcut_auto.footer"))
+                    } header: {
+                        Text(L10n.tr("settings.section.shortcut_auto"))
+                    } footer: {
+                        Text(L10n.tr("settings.shortcut_auto.footer"))
+                    }
                 }
 
-                Section {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.tr("intent.start_favorite.title"))
+                if #available(iOS 16.0, *) {
+                    Section {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.tr("intent.start_favorite.title"))
                                 .font(.subheadline.weight(.semibold))
                             Text(L10n.tr("settings.shortcuts.start_summary"))
                                 .font(.caption)
@@ -361,10 +463,11 @@ struct ConfigurationView: View {
                             }
                         }
                     }
-                } header: {
-                    Text(L10n.tr("settings.section.shortcuts"))
-                } footer: {
-                    Text(L10n.tr("settings.shortcuts.footer"))
+                    } header: {
+                        Text(L10n.tr("settings.section.shortcuts"))
+                    } footer: {
+                        Text(L10n.tr("settings.shortcuts.footer"))
+                    }
                 }
 
                 Section {

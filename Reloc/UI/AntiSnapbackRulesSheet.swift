@@ -10,7 +10,7 @@ struct AntiSnapbackRulesSheet: View {
     @State private var exportError: String?
 
     var body: some View {
-        NavigationStack {
+        RelocNavigationContainer {
             Form {
                 Section {
                     HStack(alignment: .top, spacing: 10) {

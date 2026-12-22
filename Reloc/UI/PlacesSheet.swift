@@ -218,7 +218,7 @@ struct PlacesSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        RelocNavigationContainer {
             VStack(spacing: 0) {
                 topControlsHeader
 
@@ -283,21 +283,26 @@ struct PlacesSheet: View {
             .sheet(item: $editingFavorite) { fav in
                 FavoriteEditorSheet(viewModel: viewModel, favorite: fav)
             }
-            .alert(L10n.tr("places.rename.title"), isPresented: Binding(
-                get: { renamingRoute != nil },
-                set: { if !$0 { renamingRoute = nil } }
-            )) {
-                TextField(L10n.tr("places.rename.placeholder"), text: $renameText)
-                Button(L10n.tr("common.cancel"), role: .cancel) {
-                    renamingRoute = nil
-                }
-                Button(L10n.tr("common.save")) {
+            .relocTextInputAlert(
+                title: L10n.tr("places.rename.title"),
+                placeholder: L10n.tr("places.rename.placeholder"),
+                confirmTitle: L10n.tr("common.save"),
+                cancelTitle: L10n.tr("common.cancel"),
+                isPresented: Binding(
+                    get: { renamingRoute != nil },
+                    set: { if !$0 { renamingRoute = nil } }
+                ),
+                text: $renameText,
+                onConfirm: { finalName in
                     if let route = renamingRoute {
-                        viewModel.renameSavedRoute(id: route.id, newName: renameText)
+                        viewModel.renameSavedRoute(id: route.id, newName: finalName)
                     }
                     renamingRoute = nil
+                },
+                onCancel: {
+                    renamingRoute = nil
                 }
-            }
+            )
             .alert(
                 L10n.tr("places.routes.switch_confirm.title"),
                 isPresented: Binding(

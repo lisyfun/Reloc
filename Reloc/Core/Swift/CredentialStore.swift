@@ -1,6 +1,34 @@
 import Foundation
 import SwiftUI
 
+public enum LocationEngineMode: String, CaseIterable, Codable, Identifiable, Sendable {
+    case trollStoreNative
+    case virtualAccessory
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .trollStoreNative: return L10n.tr("engine.trollstore.title")
+        case .virtualAccessory: return L10n.tr("engine.accessory.title")
+        }
+    }
+
+    public var shortTitle: String {
+        switch self {
+        case .trollStoreNative: return L10n.tr("engine.trollstore.short")
+        case .virtualAccessory: return L10n.tr("engine.accessory.short")
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .trollStoreNative: return L10n.tr("engine.trollstore.subtitle")
+        case .virtualAccessory: return L10n.tr("engine.accessory.subtitle")
+        }
+    }
+}
+
 public enum AppAppearanceMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case system
     case light
@@ -321,6 +349,33 @@ public final class CredentialStore {
         static let shortcutsAutomationEnabled = "reloc.shortcutsAutomationEnabled"
         static let refreshShortcutName = "reloc.refreshShortcutName"
         static let restoreNetShortcutName = "reloc.restoreNetShortcutName"
+        static let locationEngineMode = "reloc.locationEngineMode"
+        static let trollStoreAutoRefresh = "reloc.trollStoreAutoRefresh"
+        static let trollStoreSimulationPersisted = "reloc.trollStoreSimulationPersisted"
+    }
+
+    public var locationEngineMode: LocationEngineMode {
+        get {
+            if let raw = defaults.string(forKey: Keys.locationEngineMode),
+               let parsed = LocationEngineMode(rawValue: raw) {
+                return parsed
+            }
+            return RLTrollLocationSimulator.isSimulationAvailable() ? .trollStoreNative : .virtualAccessory
+        }
+        set { defaults.set(newValue.rawValue, forKey: Keys.locationEngineMode) }
+    }
+
+    public var trollStoreAutoRefreshEnabled: Bool {
+        get {
+            if defaults.object(forKey: Keys.trollStoreAutoRefresh) == nil { return true }
+            return defaults.bool(forKey: Keys.trollStoreAutoRefresh)
+        }
+        set { defaults.set(newValue, forKey: Keys.trollStoreAutoRefresh) }
+    }
+
+    public var trollStoreSimulationPersisted: Bool {
+        get { defaults.bool(forKey: Keys.trollStoreSimulationPersisted) }
+        set { defaults.set(newValue, forKey: Keys.trollStoreSimulationPersisted) }
     }
 
     public var intervalSeconds: Double {

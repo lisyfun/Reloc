@@ -465,3 +465,34 @@
 "settings.shortcut_auto.run_restore_now" = "今すぐネットワークを復帰";
 "settings.shortcut_auto.footer" = "上のボタンから共有シートで「ショートカット」を選んで追加してください。有効にすると位置情報リフレッシュ時に自動でネットワークを切り替え、位置情報サービス画面へ直行します。";
 "map.live.restore_net_button" = "ネットワークを復帰（機内OFF・Wi-Fi ON）";
+
+/* TrollStore Dual-Engine */
+"engine.trollstore.title" = "TrollStore ネイティブ (CLSimulationManager)";
+"engine.trollstore.short" = "TrollStore";
+"engine.trollstore.subtitle" = "即時反映 · スナップバックなし · 再設定/MFi 不要";
+"engine.accessory.title" = "仮想アクセサリ (CoreAccessories)";
+"engine.accessory.short" = "仮想アクセサリ";
+"engine.accessory.subtitle" = "外部 GPS 扱い · isSimulatedBySoftware = false";
+"settings.section.engine" = "位置情報エンジン · TrollStore";
+"settings.engine.title" = "位置情報エンジン";
+"settings.engine.footer.trollstore" = "TrollStore ネイティブは iOS の CLSimulationManager を直接制御します。15 km 超の跳ね返りがなく、位置情報サービスのオン/オフも不要です（isSimulatedBySoftware = true となります）。";
+"settings.engine.footer.accessory" = "仮想アクセサリは CoreAccessories + iAP2 + MFi-v3 経由で NMEA を送信し、標準外部 GPS として認識されます（isProducedByAccessory = true）。";
+"settings.trollstore.status.title" = "TrollStore 権限ステータス";
+"settings.trollstore.status.full" = "有効 · システム模擬と自動リフレッシュ対応";
+"settings.trollstore.status.sim_only" = "有効 · CLSimulationManager 利用可能";
+"settings.trollstore.status.missing" = "未検出 · TrollStore から .tipa をインストールしてください";
+"settings.trollstore.auto_refresh.title" = "位置情報サービスを自動切替";
+"settings.trollstore.auto_refresh.subtitle" = "アクセサリ更新時に設定アプリを開かず自動でオフ/オンします";
+"settings.trollstore.clear_sim.title" = "システム模擬位置を強制解除";
+"settings.trollstore.clear_sim.subtitle" = "CLSimulationManager を停止し、即座に実際の GPS へ戻します";
+"error.trollstore_unavailable" = "TrollStore 権限（com.apple.locationd.simulation）が見つかりません。TrollStore で .tipa をインストールするか、設定で仮想アクセサリに切り替えてください。";
+"map.status.trollstore_confirmed" = "TrollStore 有効";
+"map.status.idle_trollstore" = "TrollStore · 待機中";
+"map.status.troll_auto_refresh" = "自動更新中 · %ds";
+"map.live.trollstore_confirmed.title" = "TrollStore 模擬位置が有効です";
+"map.live.trollstore_confirmed.subtitle" = "システム全体へ即時適用・遠距離でも安定動作";
+"map.live.troll_auto_refresh" = "位置情報サービスを自動オフ中、%d 秒後に自動でオンに戻します…";
+"map.live.troll_auto_refresh_button" = "位置情報サービスを自動更新";
+"map.trollstore.persisted.title" = "前回の模擬位置がシステムで継続中";
+"map.trollstore.persisted.subtitle" = "locationd が前回の座標を保持しています";
+"map.trollstore.persisted.clear" = "復元";

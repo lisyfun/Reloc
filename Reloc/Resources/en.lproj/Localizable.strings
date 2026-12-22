@@ -465,3 +465,34 @@
 "settings.shortcut_auto.run_restore_now" = "Restore Network Now";
 "settings.shortcut_auto.footer" = "Tap an install button above and choose Shortcuts → Add Shortcut. When enabled, One-Tap Location Refresh automatically switches Airplane Mode/Wi-Fi for distant targets and jumps straight to iOS Location Services.";
 "map.live.restore_net_button" = "Restore Network (Airplane OFF · Wi-Fi ON)";
+
+/* TrollStore Dual-Engine */
+"engine.trollstore.title" = "TrollStore Native (CLSimulationManager)";
+"engine.trollstore.short" = "TrollStore";
+"engine.trollstore.subtitle" = "Instant lock · Zero snapback · No refresh or MFi required";
+"engine.accessory.title" = "Virtual Accessory (CoreAccessories)";
+"engine.accessory.short" = "Accessory";
+"engine.accessory.subtitle" = "External GPS identity · isSimulatedBySoftware = false";
+"settings.section.engine" = "Location Engine · TrollStore";
+"settings.engine.title" = "Location Engine";
+"settings.engine.footer.trollstore" = "TrollStore Native drives iOS CLSimulationManager directly: instant global teleport with zero >15 km snapback and no Location Services toggle. Static pins persist in locationd even after closing Reloc until cleared. Note: sets isSimulatedBySoftware = true.";
+"settings.engine.footer.accessory" = "Virtual Accessory injects NMEA over local CoreAccessories + iAP2 + MFi-v3, presenting as an external GPS accessory (isProducedByAccessory = true, isSimulatedBySoftware = false). Under TrollStore, Location Services refresh can run automatically in-app.";
+"settings.trollstore.status.title" = "TrollStore Entitlements";
+"settings.trollstore.status.full" = "Active · Simulation & auto Location Services toggle ready";
+"settings.trollstore.status.sim_only" = "Active · CLSimulationManager ready";
+"settings.trollstore.status.missing" = "Not detected · Install Reloc.tipa via TrollStore";
+"settings.trollstore.auto_refresh.title" = "Auto-Toggle Location Services";
+"settings.trollstore.auto_refresh.subtitle" = "Automatically toggle Location Services OFF/ON during accessory refresh without opening Settings";
+"settings.trollstore.clear_sim.title" = "Clear System Simulated Location";
+"settings.trollstore.clear_sim.subtitle" = "Force-stop CLSimulationManager and restore real GPS immediately";
+"error.trollstore_unavailable" = "TrollStore location simulation entitlement (com.apple.locationd.simulation) is not active. Install Reloc.tipa via TrollStore or switch to Virtual Accessory in Settings.";
+"map.status.trollstore_confirmed" = "TrollStore Active";
+"map.status.idle_trollstore" = "TrollStore · Ready";
+"map.status.troll_auto_refresh" = "Auto-refreshing · %ds";
+"map.live.trollstore_confirmed.title" = "TrollStore Simulation Active";
+"map.live.trollstore_confirmed.subtitle" = "System-wide coordinates locked with zero distance snapback";
+"map.live.troll_auto_refresh" = "Location Services toggled OFF automatically, re-enabling in %ds…";
+"map.live.troll_auto_refresh_button" = "Auto-Refresh Location Services";
+"map.trollstore.persisted.title" = "System Location Simulation Still Active";
+"map.trollstore.persisted.subtitle" = "locationd is holding the previous simulated pin; tap to restore real GPS";
+"map.trollstore.persisted.clear" = "Restore";

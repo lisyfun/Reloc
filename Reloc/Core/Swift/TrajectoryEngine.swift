@@ -93,7 +93,12 @@ public enum RouteTransportPreset: String, CaseIterable, Codable, Identifiable, S
     public var systemImage: String {
         switch self {
         case .walking: return "figure.walk"
-        case .running: return "figure.run"
+        case .running:
+            if #available(iOS 16.0, *) {
+                return "figure.run"
+            } else {
+                return "hare.fill"
+            }
         case .cycling: return "bicycle"
         case .driving: return "car.fill"
         }
@@ -246,7 +251,12 @@ public enum RouteLoopMode: String, CaseIterable, Codable, Identifiable, Sendable
 
     public var systemImage: String {
         switch self {
-        case .once: return "flag.checkered"
+        case .once:
+            if #available(iOS 16.0, *) {
+                return "flag.checkered"
+            } else {
+                return "flag.fill"
+            }
         case .roundTrip: return "arrow.left.arrow.right"
         case .loop: return "repeat"
         }

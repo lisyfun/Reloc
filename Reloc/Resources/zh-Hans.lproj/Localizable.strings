@@ -465,3 +465,34 @@
 "settings.shortcut_auto.run_restore_now" = "立即一键恢复网络";
 "settings.shortcut_auto.footer" = "点击上方安装按钮后，在弹出菜单选择「快捷指令 → 添加快捷指令」即可。开启后，点击「一键刷新定位服务」会自动切换网络并直达系统「定位服务」开关页，只需手动关闭再开启定位开关即可。";
 "map.live.restore_net_button" = "一键恢复网络（关飞行模式 · 开 Wi-Fi）";
+
+/* TrollStore Dual-Engine */
+"engine.trollstore.title" = "巨魔原生 (CLSimulationManager)";
+"engine.trollstore.short" = "巨魔原生";
+"engine.trollstore.subtitle" = "系统级瞬切 · 零回弹 · 免刷新 · 无需 MFi";
+"engine.accessory.title" = "虚拟外设 (CoreAccessories)";
+"engine.accessory.short" = "虚拟外设";
+"engine.accessory.subtitle" = "标准外设 GPS 身份 · 无软件模拟标记";
+"settings.section.engine" = "定位引擎 · TrollStore";
+"settings.engine.title" = "定位引擎";
+"settings.engine.footer.trollstore" = "巨魔原生引擎直接调用系统 CLSimulationManager：支持全球任意距离瞬切、无 >15 km 回弹、无需关闭定位服务，定格坐标在退出 App 后仍会持久生效（点击「停止并恢复」即可清除）。注意：系统会标记 isSimulatedBySoftware = true。";
+"settings.engine.footer.accessory" = "虚拟外设引擎通过本机 CoreAccessories + iAP2 + MFi-v3 注入 NMEA 报文，系统识别为标准外设 GPS（isProducedByAccessory = true，isSimulatedBySoftware = false）。在巨魔环境下支持免跳设置自动开关定位服务刷新缓存。";
+"settings.trollstore.status.title" = "巨魔权限状态";
+"settings.trollstore.status.full" = "已激活 · 系统模拟与自动刷新定位权限就绪";
+"settings.trollstore.status.sim_only" = "已激活 · CLSimulationManager 系统模拟就绪";
+"settings.trollstore.status.missing" = "未检测到巨魔权限，请通过 TrollStore 安装 .tipa";
+"settings.trollstore.auto_refresh.title" = "巨魔自动开关定位服务";
+"settings.trollstore.auto_refresh.subtitle" = "外设模式点击一键刷新时自动关闭再开启定位服务，无需跳转系统设置";
+"settings.trollstore.clear_sim.title" = "清除系统模拟定位缓存";
+"settings.trollstore.clear_sim.subtitle" = "强制向 locationd 发送停止与清空指令，立即恢复真实 GPS";
+"error.trollstore_unavailable" = "未检测到巨魔定位模拟权限（com.apple.locationd.simulation）。请通过 TrollStore 安装 Reloc.tipa，或在设置中切换为「虚拟外设」引擎。";
+"map.status.trollstore_confirmed" = "巨魔定位已生效";
+"map.status.idle_trollstore" = "巨魔原生 · 就绪";
+"map.status.troll_auto_refresh" = "巨魔自动刷新中 · %ds";
+"map.live.trollstore_confirmed.title" = "巨魔原生定位已生效";
+"map.live.trollstore_confirmed.subtitle" = "系统级坐标已接管，无需刷新定位服务，支持任意距离";
+"map.live.troll_auto_refresh" = "巨魔已自动关闭系统定位服务，%d 秒后自动重新开启…";
+"map.live.troll_auto_refresh_button" = "巨魔自动刷新定位服务";
+"map.trollstore.persisted.title" = "系统仍保持上次巨魔模拟定位";
+"map.trollstore.persisted.subtitle" = "locationd 正在持久输出模拟坐标，可随时一键恢复真实定位";
+"map.trollstore.persisted.clear" = "恢复真实";

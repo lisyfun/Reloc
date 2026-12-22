@@ -85,6 +85,147 @@ extension View {
             self.onChange(of: value, perform: action)
         }
     }
+
+    @ViewBuilder
+    func relocHideTabBarBackground() -> some View {
+        if #available(iOS 16.0, *) {
+            self.toolbarBackground(.hidden, for: .tabBar)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func relocSheetDetents(fraction: CGFloat) -> some View {
+        if #available(iOS 16.0, *) {
+            self
+                .presentationDetents([.fraction(fraction), .large])
+                .presentationDragIndicator(.visible)
+        } else {
+            self
+        }
+    }
+
+    /// Cross-version text-input alert: uses SwiftUI native `.alert` with TextField on iOS 16+,
+    /// and a native `UIAlertController` with text field on iOS 15 (where SwiftUI `.alert` ignores TextField).
+    @ViewBuilder
+    func relocTextInputAlert(
+        title: String,
+        message: String? = nil,
+        placeholder: String,
+        confirmTitle: String,
+        cancelTitle: String,
+        isPresented: Binding<Bool>,
+        text: Binding<String>,
+        onConfirm: @escaping (String) -> Void,
+        onCancel: @escaping () -> Void = {}
+    ) -> some View {
+        if #available(iOS 16.0, *) {
+            self.alert(title, isPresented: isPresented) {
+                TextField(placeholder, text: text)
+                Button(cancelTitle, role: .cancel) {
+                    onCancel()
+                }
+                Button(confirmTitle) {
+                    onConfirm(text.wrappedValue)
+                }
+            } message: {
+                if let message {
+                    Text(message)
+                }
+            }
+        } else {
+            self.background(
+                LegacyTextInputAlertPresenter(
+                    title: title,
+                    message: message,
+                    placeholder: placeholder,
+                    confirmTitle: confirmTitle,
+                    cancelTitle: cancelTitle,
+                    isPresented: isPresented,
+                    text: text,
+                    onConfirm: onConfirm,
+                    onCancel: onCancel
+                )
+            )
+        }
+    }
+}
+
+/// iOS 15/16+ compatible Navigation container (`NavigationStack` on iOS 16+, stack `NavigationView` on iOS 15).
+struct RelocNavigationContainer<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            NavigationStack {
+                content()
+            }
+        } else {
+            NavigationView {
+                content()
+            }
+            .navigationViewStyle(.stack)
+        }
+    }
+}
+
+/// UIKit-backed text-input alert for iOS 15 where SwiftUI `.alert` does not render `TextField`.
+private struct LegacyTextInputAlertPresenter: UIViewControllerRepresentable {
+    let title: String
+    let message: String?
+    let placeholder: String
+    let confirmTitle: String
+    let cancelTitle: String
+    @Binding var isPresented: Bool
+    @Binding var text: String
+    let onConfirm: (String) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        UIViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        if isPresented {
+            guard context.coordinator.presentedAlert == nil else { return }
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            alert.addTextField { field in
+                field.placeholder = placeholder
+                field.text = text
+                field.clearButtonMode = .whileEditing
+            }
+            alert.addAction(UIAlertAction(title: cancelTitle, style: .cancel) { _ in
+                context.coordinator.presentedAlert = nil
+                isPresented = false
+                onCancel()
+            })
+            alert.addAction(UIAlertAction(title: confirmTitle, style: .default) { _ in
+                let value = alert.textFields?.first?.text ?? ""
+                context.coordinator.presentedAlert = nil
+                text = value
+                isPresented = false
+                onConfirm(value)
+            })
+            context.coordinator.presentedAlert = alert
+            DispatchQueue.main.async {
+                if uiViewController.presentedViewController == nil {
+                    uiViewController.present(alert, animated: true)
+                }
+            }
+        } else if let alert = context.coordinator.presentedAlert {
+            context.coordinator.presentedAlert = nil
+            alert.dismiss(animated: true)
+        }
+    }
+
+    final class Coordinator {
+        weak var presentedAlert: UIAlertController?
+    }
 }
 
 /// Compact pill-shaped floating icon button for the map HUD.
@@ -166,7 +307,24 @@ struct SettingsIconBadge: View {
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 28, height: 28)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(badgeBackground)
+    }
+
+    @ViewBuilder
+    private var badgeBackground: some View {
+        if #available(iOS 16.0, *) {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(color.gradient)
+        } else {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [color.opacity(0.86), color],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+        }
     }
 }
 

@@ -44,6 +44,8 @@ struct ProtocolLogsView: View {
             base = viewModel.events.filter {
                 $0.name.localizedCaseInsensitiveContains("location")
                     || $0.name.localizedCaseInsensitiveContains("nmea")
+                    || $0.name.localizedCaseInsensitiveContains("trollstore")
+                    || $0.name.localizedCaseInsensitiveContains("simulation")
                     || $0.detail.localizedCaseInsensitiveContains("GP")
                     || $0.detail.localizedCaseInsensitiveContains("FFFA")
                     || $0.detail.localizedCaseInsensitiveContains("FFFB")
@@ -65,7 +67,7 @@ struct ProtocolLogsView: View {
         let events = filteredEvents
         let latestEventID = events.last?.id
 
-        NavigationStack {
+        RelocNavigationContainer {
             VStack(spacing: 0) {
                 telemetryDashboard
                     .padding(.horizontal, 14)
@@ -243,18 +245,20 @@ struct ProtocolLogsView: View {
                     telemetryMetric(label: L10n.tr("logs.telemetry.acc_alt"), value: String(format: "±%.1fm · %.0fm", t.horizontalAccuracy, t.altitude))
                 }
 
+                let isTrollEngine = viewModel.isActiveSessionTrollStore
+                    || (!viewModel.snapshot.isRunning && viewModel.isUsingTrollStoreEngine)
                 HStack(spacing: 8) {
                     flagBadge(
                         title: L10n.tr("logs.telemetry.simulated"),
                         key: "isSimulatedBySoftware",
                         value: t.isSimulatedBySoftware,
-                        goodWhen: false
+                        goodWhen: isTrollEngine
                     )
                     flagBadge(
                         title: L10n.tr("logs.telemetry.accessory"),
                         key: "isProducedByAccessory",
                         value: t.isProducedByAccessory,
-                        goodWhen: true
+                        goodWhen: !isTrollEngine
                     )
                 }
             } else {

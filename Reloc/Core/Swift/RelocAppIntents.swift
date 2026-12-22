@@ -7,6 +7,7 @@ private let systemLocationServicesPrefsURL = URL(string: "prefs:root=Privacy&pat
 
 // MARK: - Shortcut Errors
 
+@available(iOS 16.0, *)
 public enum RelocIntentError: Swift.Error, CustomLocalizedStringResourceConvertible {
     case mfiUnavailable
     case locationPermissionDenied
@@ -32,6 +33,7 @@ public enum RelocIntentError: Swift.Error, CustomLocalizedStringResourceConverti
 
 // MARK: - Dynamic Entity: Saved Favorites
 
+@available(iOS 16.0, *)
 public struct FavoritePlaceEntity: AppEntity, Identifiable, Sendable {
     public static var typeDisplayRepresentation: TypeDisplayRepresentation {
         TypeDisplayRepresentation(name: "intent.entity.favorite")
@@ -69,6 +71,7 @@ public struct FavoritePlaceEntity: AppEntity, Identifiable, Sendable {
     }
 }
 
+@available(iOS 16.0, *)
 public struct FavoritePlaceQuery: EntityStringQuery {
     public init() {}
 
@@ -109,6 +112,7 @@ public struct FavoritePlaceQuery: EntityStringQuery {
 
 // MARK: - Dynamic Entity: Saved Routes
 
+@available(iOS 16.0, *)
 public struct SavedRouteEntity: AppEntity, Identifiable, Sendable {
     public static var typeDisplayRepresentation: TypeDisplayRepresentation {
         TypeDisplayRepresentation(name: "intent.entity.route")
@@ -137,6 +141,7 @@ public struct SavedRouteEntity: AppEntity, Identifiable, Sendable {
     }
 }
 
+@available(iOS 16.0, *)
 public struct SavedRouteQuery: EntityStringQuery {
     public init() {}
 
@@ -183,6 +188,7 @@ private func waitForForegroundWindow(timeoutSeconds: TimeInterval = 1.5) async {
 
 // MARK: - 1. Start Virtual Location (Favorite Place)
 
+@available(iOS 16.0, *)
 public struct StartFavoriteLocationIntent: AppIntent {
     public static var title: LocalizedStringResource = "intent.start_favorite.title"
     public static var description = IntentDescription("intent.start_favorite.desc")
@@ -267,6 +273,7 @@ public struct StartFavoriteLocationIntent: AppIntent {
 
 // MARK: - 2. Start Saved Route Simulation
 
+@available(iOS 16.0, *)
 public struct StartSavedRouteIntent: AppIntent {
     public static var title: LocalizedStringResource = "intent.start_route.title"
     public static var description = IntentDescription("intent.start_route.desc")
@@ -343,6 +350,7 @@ public struct StartSavedRouteIntent: AppIntent {
 
 // MARK: - 3. Start Virtual Location at Custom Coordinate
 
+@available(iOS 16.0, *)
 public struct StartCoordinateIntent: AppIntent {
     public static var title: LocalizedStringResource = "intent.start_coord.title"
     public static var description = IntentDescription("intent.start_coord.desc")
@@ -447,6 +455,7 @@ public struct StartCoordinateIntent: AppIntent {
 
 // MARK: - 4. Stop Virtual Location & Refresh System Location Services
 
+@available(iOS 16.0, *)
 public struct StopLocationIntent: AppIntent {
     public static var title: LocalizedStringResource = "intent.stop.title"
     public static var description = IntentDescription("intent.stop.desc")
@@ -510,6 +519,7 @@ public struct StopLocationIntent: AppIntent {
 
 // MARK: - App Shortcuts Provider
 
+@available(iOS 16.0, *)
 public struct RelocAppShortcuts: AppShortcutsProvider {
     public static var shortcutTileColor: ShortcutTileColor { .blue }
 
