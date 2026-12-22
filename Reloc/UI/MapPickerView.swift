@@ -2221,47 +2221,63 @@ struct MapPickerView: View {
 
     @ViewBuilder
     private var restoreLocationStatusBanner: some View {
-        if viewModel.needsRestoreLocationRefresh {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 7) {
-                    Image(systemName: "arrow.triangle.2.circlepath.circle.fill").foregroundStyle(RelocTheme.amber)
-                    Text(L10n.tr("map.restore.banner.stale"))
-                        .font(.caption2)
-                        .foregroundStyle(.primary)
+        VStack(spacing: 8) {
+            if viewModel.needsRestoreLocationRefresh {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "arrow.triangle.2.circlepath.circle.fill").foregroundStyle(RelocTheme.amber)
+                        Text(L10n.tr("map.restore.banner.stale"))
+                            .font(.caption2)
+                            .foregroundStyle(.primary)
+                    }
+                    Button {
+                        RelocTheme.hapticMedium()
+                        viewModel.launchOneTapRestoreRefresh()
+                    } label: {
+                        Label(L10n.tr("map.restore.banner.button"), systemImage: "pip.enter")
+                            .font(.caption.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(RelocTheme.amber, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .foregroundStyle(.white)
+                    }
                 }
+                .padding(10)
+                .background(RelocTheme.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.tr("map.restore.banner.working"))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L10n.tr("map.restore.banner.refresh_now")) {
+                        RelocTheme.hapticLight()
+                        viewModel.launchOneTapRestoreRefresh()
+                    }
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(RelocTheme.accent.opacity(0.14), in: Capsule())
+                    .foregroundStyle(RelocTheme.accent)
+                }
+                .padding(9)
+                .background(RelocTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+
+            if (viewModel.pendingNetworkRestore || viewModel.isNetworkOffline) && viewModel.shortcutsAutomationEnabled {
                 Button {
                     RelocTheme.hapticMedium()
-                    viewModel.launchOneTapRestoreRefresh()
+                    viewModel.triggerRestoreNetworkShortcut()
                 } label: {
-                    Label(L10n.tr("map.restore.banner.button"), systemImage: "pip.enter")
+                    Label(L10n.tr("map.live.restore_net_button"), systemImage: "wifi")
                         .font(.caption.weight(.bold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(RelocTheme.amber, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .foregroundStyle(.white)
+                        .padding(.vertical, 7)
+                        .background(RelocTheme.emerald.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .foregroundStyle(RelocTheme.emerald)
                 }
             }
-            .padding(10)
-            .background(RelocTheme.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        } else {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(L10n.tr("map.restore.banner.working"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(L10n.tr("map.restore.banner.refresh_now")) {
-                    RelocTheme.hapticLight()
-                    viewModel.launchOneTapRestoreRefresh()
-                }
-                .font(.caption2.weight(.bold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(RelocTheme.accent.opacity(0.14), in: Capsule())
-                .foregroundStyle(RelocTheme.accent)
-            }
-            .padding(9)
-            .background(RelocTheme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
     }
 

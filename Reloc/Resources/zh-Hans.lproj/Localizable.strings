@@ -312,12 +312,16 @@
 "pip.step3.retry_longer.subtitle" = "请先开启飞行模式并在设置中关闭 Wi-Fi，再关闭定位倒数 %d 秒";
 "pip.step3.restoring.headline" = "③ 正在重新获取本机真实定位…";
 "pip.step3.restoring.subtitle" = "已重新打开定位服务，请稍候 1–2 秒";
+"pip.step3.restoring.offline_subtitle" = "当前仍处于离线/飞行模式，请关闭飞行模式并开启 Wi-Fi 以获取最新定位";
 "pip.countdown.seconds" = "%d 秒";
 "pip.countdown.now" = "现在重新打开！";
 "pip.finish.succeeded.headline" = "外设定位已 100% 生效";
 "pip.finish.succeeded.message" = "已锁定「%@」，可返回任意 App 使用";
+"pip.finish.succeeded.return_restore_net" = "点浮窗右上角返回 Reloc，将自动恢复网络";
+"pip.finish.succeeded.return_app" = "已锁定「%@」· 点浮窗右上角返回 Reloc";
 "pip.finish.restored.headline" = "本机真实定位已恢复";
 "pip.finish.restored.message" = "已切回本机真实 GPS，可返回任意 App 使用";
+"pip.finish.restored.return_app" = "已切回真实 GPS · 点浮窗右上角返回 Reloc";
 "pip.finish.cancelled.headline" = "定位刷新已取消";
 "pip.finish.stopped.message" = "定位会话已停止";
 

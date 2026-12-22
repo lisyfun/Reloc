@@ -312,12 +312,16 @@
 "pip.step3.retry_longer.subtitle" = "機内モードON＋設定でWi-Fiオフのうえ、位置情報サービスを再度 %d 秒オフ";
 "pip.step3.restoring.headline" = "③ 本来のGPSを取得中…";
 "pip.step3.restoring.subtitle" = "位置情報サービス再開済み、1〜2秒お待ちください";
+"pip.step3.restoring.offline_subtitle" = "オフライン（機内モード）中です。機内モードをオフ・Wi-Fiをオンにしてください";
 "pip.countdown.seconds" = "%d秒";
 "pip.countdown.now" = "今すぐオン！";
 "pip.finish.succeeded.headline" = "アクセサリGPS有効";
 "pip.finish.succeeded.message" = "「%@」をロックしました。他のアプリへ切り替え可能です。";
+"pip.finish.succeeded.return_restore_net" = "PiP右上をタップしてRelocへ戻り、ネットワークを自動復元";
+"pip.finish.succeeded.return_app" = "「%@」をロック · PiP右上をタップしてRelocへ戻る";
 "pip.finish.restored.headline" = "本来のGPSに復元完了";
 "pip.finish.restored.message" = "端末の本来のGPSに戻りました。他のアプリへ切り替え可能です。";
+"pip.finish.restored.return_app" = "本来のGPSに復元 · PiP右上をタップしてRelocへ戻る";
 "pip.finish.cancelled.headline" = "位置情報の更新をキャンセル";
 "pip.finish.stopped.message" = "位置情報セッションを停止しました";
 

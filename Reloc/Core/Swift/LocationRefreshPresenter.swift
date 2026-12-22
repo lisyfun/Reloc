@@ -17,6 +17,9 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
     /// Called when the PiP guide closes, fails to start, or tears down so view-model refresh flags never stick.
     var onGuideClosed: (() -> Void)?
 
+    /// Called when the user taps the PiP playback control after a refresh has already succeeded.
+    var onFinishedTapAction: (() -> Void)?
+
     /// Called once per guide attempt when system PiP cannot be brought on screen (unsupported window,
     /// unavailable content source, or start failure). Lets the UI show manual instructions instead of
     /// failing silently.
@@ -36,6 +39,7 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
     /// cannot carry `@available`.
     private var renderReceiverStorage: Any?
     private var isStartingPiP = false
+    private var isStoppingForRestore = false
     private var didReceiveWillStart = false
     private var startSessionToken: UInt64 = 0
     private var currentAttemptID: UInt64 = 0
@@ -181,6 +185,7 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         didReportUnavailable = true
         wantsAutoStart = false
         isStartingPiP = false
+        isStoppingForRestore = false
         didReceiveWillStart = false
         unavailableWatchdog?.invalidate()
         unavailableWatchdog = nil
@@ -230,7 +235,7 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         enqueueCurrentFrame()
     }
 
-    func finishLocationRefresh(succeeded: Bool, message: String, headline: String? = nil) {
+    func finishLocationRefresh(succeeded: Bool, message: String, headline: String? = nil, dismissAfter: TimeInterval? = nil) {
         stopHeartbeat()
         self.outcome = succeeded ? .succeeded : .failed
         self.stepIndex = succeeded ? 3 : self.stepIndex
@@ -240,14 +245,21 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         self.wantsAutoStart = false
         enqueueCurrentFrame()
 
+        let delay = dismissAfter ?? (succeeded ? 3.5 : 2.5)
         dismissTimer?.invalidate()
-        let dTimer = Timer(timeInterval: succeeded ? 3.5 : 2.5, repeats: false) { [weak self] _ in
+        let dTimer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 self?.teardown()
             }
         }
         RunLoop.main.add(dTimer, forMode: .common)
         dismissTimer = dTimer
+    }
+
+    /// Immediately dismisses a finished PiP card once the user has returned to the app.
+    func dismissIfFinished() {
+        guard outcome != .inProgress, !isStoppingForRestore, pipController != nil else { return }
+        teardown()
     }
 
     func togglePiP() {
@@ -308,6 +320,7 @@ final class LocationRefreshPresenter: NSObject, ObservableObject {
         startAttemptCount = 0
         wantsAutoStart = false
         isStartingPiP = false
+        isStoppingForRestore = false
         didReceiveWillStart = false
         didReportUnavailable = false
         isRecoveringRenderPipeline = false
@@ -947,6 +960,22 @@ extension LocationRefreshPresenter: AVPictureInPictureControllerDelegate {
         }
     }
 
+    nonisolated func pictureInPictureController(
+        _ pictureInPictureController: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+    ) {
+        Task { @MainActor in
+            if pictureInPictureController === self.pipController {
+                self.isStoppingForRestore = true
+                self.dismissTimer?.invalidate()
+                self.dismissTimer = nil
+            }
+            // Pass `false` so AVKit fades out the PiP overlay cleanly instead of zooming into
+            // the hidden inline `SampleBufferHostView` (which causes a zoom + black flash).
+            completionHandler(false)
+        }
+    }
+
     nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
         Task { @MainActor in
             guard pictureInPictureController === self.pipController else { return }
@@ -974,7 +1003,12 @@ extension LocationRefreshPresenter: AVPictureInPictureControllerDelegate {
 }
 
 extension LocationRefreshPresenter: AVPictureInPictureSampleBufferPlaybackDelegate {
-    nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, setPlaying playing: Bool) {}
+    nonisolated func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, setPlaying playing: Bool) {
+        Task { @MainActor in
+            guard pictureInPictureController === self.pipController, self.outcome == .succeeded else { return }
+            self.onFinishedTapAction?()
+        }
+    }
 
     nonisolated func pictureInPictureControllerTimeRangeForPlayback(_ pictureInPictureController: AVPictureInPictureController) -> CMTimeRange {
         CMTimeRange(start: .zero, duration: .positiveInfinity)

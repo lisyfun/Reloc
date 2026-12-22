@@ -312,12 +312,16 @@
 "pip.step3.retry_longer.subtitle" = "Enable Airplane Mode & turn Wi-Fi OFF in Settings, then toggle OFF for %ds";
 "pip.step3.restoring.headline" = "③ Acquiring Real GPS…";
 "pip.step3.restoring.subtitle" = "Location Services re-enabled, please wait 1–2s";
+"pip.step3.restoring.offline_subtitle" = "Still offline (Airplane Mode?). Turn off Airplane Mode & enable Wi-Fi to get a fix";
 "pip.countdown.seconds" = "%d s";
 "pip.countdown.now" = "Turn ON Now!";
 "pip.finish.succeeded.headline" = "Accessory GPS Active";
 "pip.finish.succeeded.message" = "Locked \"%@\". Safe to switch to any app.";
+"pip.finish.succeeded.return_restore_net" = "Tap top-right of PiP to return to Reloc & restore network";
+"pip.finish.succeeded.return_app" = "Locked \"%@\" · Tap top-right of PiP to return to Reloc";
 "pip.finish.restored.headline" = "Real GPS Restored";
 "pip.finish.restored.message" = "Switched back to device GPS. Safe to switch apps.";
+"pip.finish.restored.return_app" = "Real GPS restored · Tap top-right of PiP to return to Reloc";
 "pip.finish.cancelled.headline" = "Location Refresh Cancelled";
 "pip.finish.stopped.message" = "Location session stopped";
 

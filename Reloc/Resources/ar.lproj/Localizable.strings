@@ -312,12 +312,16 @@
 "pip.step3.retry_longer.subtitle" = "فعّل نمط الطيران وأوقف Wi-Fi في الإعدادات، ثم أوقف خدمات الموقع لمدة %d ثانية";
 "pip.step3.restoring.headline" = "③ جارٍ الحصول على GPS الحقيقي…";
 "pip.step3.restoring.subtitle" = "أُعيد تفعيل خدمات الموقع، انتظر من 1 إلى 2 ثانية";
+"pip.step3.restoring.offline_subtitle" = "لا يزال غير متصل (نمط الطيران؟). أوقف نمط الطيران وشغّل Wi-Fi للحصول على الموقع";
 "pip.countdown.seconds" = "%d ث";
 "pip.countdown.now" = "شغّل الآن!";
 "pip.finish.succeeded.headline" = "GPS الإكسسوار نشط";
 "pip.finish.succeeded.message" = "تم قفل \"%@\". آمن التبديل إلى أي تطبيق.";
+"pip.finish.succeeded.return_restore_net" = "انقر أعلى يمين النافذة للعودة إلى Reloc واستعادة الشبكة تلقائيًا";
+"pip.finish.succeeded.return_app" = "تم قفل \"%@\" · انقر أعلى يمين النافذة للعودة إلى Reloc";
 "pip.finish.restored.headline" = "تمت استعادة GPS الحقيقي";
 "pip.finish.restored.message" = "تم التبديل إلى GPS الجهاز. آمن التبديل بين التطبيقات.";
+"pip.finish.restored.return_app" = "تمت استعادة GPS الحقيقي · انقر أعلى يمين النافذة للعودة إلى Reloc";
 "pip.finish.cancelled.headline" = "تم إلغاء تحديث الموقع";
 "pip.finish.stopped.message" = "توقفت جلسة الموقع";
 

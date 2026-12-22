@@ -100,6 +100,8 @@ public final class RelocViewModel: ObservableObject {
     /// True after a distant refresh was launched via Apple Shortcuts (Airplane Mode ON + Wi-Fi OFF),
     /// surfacing a 1-tap "Restore Network" button until restored or network returns.
     @Published public var pendingNetworkRestore = false
+    /// True when `NWPathMonitor` reports no satisfied network path (e.g. Airplane Mode + Wi-Fi OFF).
+    @Published public private(set) var isNetworkOffline = false
 
     // MARK: - Target & Selected Location (WGS-84)
     /// The location currently being sent to the iPhone (or ready to send).
@@ -281,6 +283,7 @@ public final class RelocViewModel: ObservableObject {
     private var lastKnownRealLocation: TargetLocation?
     private var lastPersistedRealLocation: TargetLocation?
     private var refreshGuideUnavailableAlertShown = false
+    private var pendingAutoRestoreNetworkOnForeground = false
     private var openSettingsGuideGeneration: UInt64 = 0
     private let networkPathMonitor = NWPathMonitor()
     private let networkPathQueue = DispatchQueue(label: "com.reloc.netpath", qos: .utility)
@@ -425,6 +428,9 @@ public final class RelocViewModel: ObservableObject {
         LocationRefreshPresenter.shared.onGuideUnavailable = { [weak self] in
             self?.handleRefreshGuideUnavailable()
         }
+        LocationRefreshPresenter.shared.onFinishedTapAction = { [weak self] in
+            self?.handleFinishedPiPTap()
+        }
 
         // Detect offline / Airplane Mode transitions so unconfirmed distant sessions immediately
         // boost NMEA acquisition and nudge CoreLocation without requiring manual retry.
@@ -434,8 +440,26 @@ public final class RelocViewModel: ObservableObject {
                 guard let self else { return }
                 let wasSatisfied = self.lastNetworkSatisfied
                 self.lastNetworkSatisfied = satisfied
+                self.isNetworkOffline = !satisfied
                 if wasSatisfied == false && satisfied && self.pendingNetworkRestore {
                     self.pendingNetworkRestore = false
+                }
+                if wasSatisfied == false && satisfied,
+                   self.isRestoringRealLocation,
+                   !self.snapshot.isRunning {
+                    self.appendEvent(ProtocolEvent(
+                        name: "network_restored_real_location_nudge",
+                        detail: "{\"event\":\"network_restored_real_location_nudge\"}"
+                    ))
+                    if self.isRestoreRefreshGuideActive {
+                        LocationRefreshPresenter.shared.updateLocationRefresh(
+                            step: 3,
+                            headline: L10n.tr("pip.step3.restoring.headline"),
+                            subtitle: L10n.tr("pip.step3.restoring.subtitle")
+                        )
+                    }
+                    self.coreLocation.requestAndStart()
+                    self.coreLocation.pulseForAccessoryLock(requestSingleFix: true)
                 }
                 if wasSatisfied == true && !satisfied,
                    self.snapshot.isRunning,
@@ -495,6 +519,13 @@ public final class RelocViewModel: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 self?.handleAppEnteredForeground()
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.handleAppDidBecomeActive()
             }
             .store(in: &cancellables)
 
@@ -569,6 +600,25 @@ public final class RelocViewModel: ObservableObject {
             }
         } else if isRestoreRefreshGuideActive && !LocationRefreshPresenter.shared.isActive {
             handleRefreshGuideClosed()
+        }
+    }
+
+    private func handleAppDidBecomeActive() {
+        isAppInForeground = true
+        LocationRefreshPresenter.shared.dismissIfFinished()
+        if pendingAutoRestoreNetworkOnForeground {
+            pendingAutoRestoreNetworkOnForeground = false
+            // Let the Settings -> Reloc transition and PiP fade-out settle briefly before handing
+            // off to Shortcuts so the screen never flashes black mid-animation.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self,
+                      self.isAppInForeground,
+                      self.snapshot.isRunning,
+                      self.isAccessoryLocationConfirmed,
+                      self.shortcutsAutomationEnabled,
+                      (self.pendingNetworkRestore || self.isNetworkOffline) else { return }
+                self.triggerRestoreNetworkShortcut()
+            }
         }
     }
 
@@ -2250,6 +2300,7 @@ public final class RelocViewModel: ObservableObject {
         consecutiveLockLossCount = 0
         resetDeadReckoningTracker()
         needsLocationServiceRefresh = false
+        pendingAutoRestoreNetworkOnForeground = false
         injectionPhase = .idle
         if isLocationRefreshGuideActive {
             isLocationRefreshGuideActive = false
@@ -2354,10 +2405,13 @@ public final class RelocViewModel: ObservableObject {
             && (status == .authorizedAlways || status == .authorizedWhenInUse) {
             refreshCountdownTask?.cancel()
             refreshCountdownTask = nil
+            let subtitleKey = (lastNetworkSatisfied == false)
+                ? "pip.step3.restoring.offline_subtitle"
+                : "pip.step3.restoring.subtitle"
             LocationRefreshPresenter.shared.updateLocationRefresh(
                 step: 3,
                 headline: L10n.tr("pip.step3.restoring.headline"),
-                subtitle: L10n.tr("pip.step3.restoring.subtitle")
+                subtitle: L10n.tr(subtitleKey)
             )
             coreLocation.requestAndStart()
             coreLocation.pulseForAccessoryLock(requestSingleFix: true)
@@ -2411,8 +2465,12 @@ public final class RelocViewModel: ObservableObject {
             guard guideStillActive else { return }
             if LocationRefreshPresenter.shared.isActive {
                 if self.shortcutsAutomationEnabled {
-                    self.pendingNetworkRestore = true
-                    self.triggerRefreshShortcut()
+                    if isRestoreGuide {
+                        self.triggerRestoreNetworkForLocationSettings()
+                    } else {
+                        self.pendingNetworkRestore = true
+                        self.triggerRefreshShortcut()
+                    }
                 } else if !self.isRunningInGuestLoader {
                     self.openLocationServicesSettings()
                 }
@@ -2429,26 +2487,70 @@ public final class RelocViewModel: ObservableObject {
         }
     }
 
-    /// Completion destinations for `shortcuts://x-callback-url/run-shortcut`.
+    /// Completion destination for `shortcuts://x-callback-url/run-shortcut`.
     private static let locationServicesPrefsURL = URL(string: "prefs:root=Privacy&path=LOCATION")!
-    private static let appReturnURL = URL(string: "reloc://")!
+
+    /// Completion URL that brings Reloc back after `RelocRestoreNet` finishes.
+    /// Inside a guest loader such as LiveContainer the guest's `reloc://` scheme is not registered
+    /// with iOS, so the callback has to go through the loader's `open-url` bridge instead.
+    private func appReturnCallbackURL() -> URL? {
+        let relaunchURL = "reloc://restore"
+        if isRunningInGuestLoader, let scheme = guestLoaderURLScheme() {
+            let base64 = Data(relaunchURL.utf8).base64EncodedString()
+            let encoded = base64.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? base64
+            return URL(string: "\(scheme)://open-url?url=\(encoded)")
+        }
+        return URL(string: relaunchURL)
+    }
+
+    /// Finds the URL scheme of the guest loader hosting this app (e.g. `livecontainer`,
+    /// `livecontainer2`) by reading the host bundle's Info.plist.
+    private func guestLoaderURLScheme() -> String? {
+        let path = Bundle.main.bundlePath
+        guard let marker = path.range(of: ".app/") else { return "livecontainer" }
+        let hostBundlePath = String(path[..<marker.lowerBound]) + ".app"
+        if let info = NSDictionary(contentsOfFile: hostBundlePath + "/Info.plist"),
+           let urlTypes = info["CFBundleURLTypes"] as? [[String: Any]] {
+            for type in urlTypes {
+                for scheme in (type["CFBundleURLSchemes"] as? [String]) ?? [] {
+                    if scheme.lowercased().hasPrefix("livecontainer") {
+                        return scheme
+                    }
+                }
+            }
+        }
+        // Fallback: derive the instance scheme from the host app name (LiveContainer2 → livecontainer2).
+        let hostName = (hostBundlePath as NSString).lastPathComponent
+            .replacingOccurrences(of: ".app", with: "")
+            .lowercased()
+        if hostName.hasPrefix("livecontainer") {
+            return hostName
+        }
+        return "livecontainer"
+    }
 
     /// Builds a `shortcuts://x-callback-url/run-shortcut` URL.
     /// The x-callback-url form (unlike plain `shortcuts://run-shortcut`) accepts
     /// `x-success` / `x-cancel` / `x-error` callbacks, so the Shortcuts app hands control straight
     /// back to the caller as soon as the shortcut finishes instead of lingering on its own UI.
     private func runShortcutURL(name: String, completionURL: URL) -> URL? {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        func encode(_ value: String) -> String {
+            value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+        }
+        // The callback URL must be fully percent-encoded, otherwise a nested `?` / `=` in the
+        // callback (e.g. livecontainer://open-url?url=...) would be parsed as part of this URL's query.
+        let completion = encode(completionURL.absoluteString)
         var components = URLComponents()
         components.scheme = "shortcuts"
         components.host = "x-callback-url"
         components.path = "/run-shortcut"
-        let completion = completionURL.absoluteString
-        components.queryItems = [
-            URLQueryItem(name: "name", value: name),
-            URLQueryItem(name: "x-success", value: completion),
-            URLQueryItem(name: "x-cancel", value: completion),
-            URLQueryItem(name: "x-error", value: completion),
-        ]
+        components.percentEncodedQuery = [
+            "name=\(encode(name))",
+            "x-success=\(completion)",
+            "x-cancel=\(completion)",
+            "x-error=\(completion)",
+        ].joined(separator: "&")
         return components.url
     }
 
@@ -2469,13 +2571,89 @@ public final class RelocViewModel: ObservableObject {
     }
 
     /// Invokes the user's `RelocRestoreNet` Apple Shortcut to turn Airplane Mode OFF and Wi-Fi ON,
-    /// then bounces back to Reloc so the user does not stay on the Shortcuts UI.
-    public func triggerRestoreNetworkShortcut() {
+    /// then jumps directly to `prefs:root=Privacy&path=LOCATION` so real-location recovery runs
+    /// with Wi-Fi / Cellular / A-GPS already restored.
+    public func triggerRestoreNetworkForLocationSettings() {
         let trimmed = restoreNetShortcutName.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? "RelocRestoreNet" : trimmed
         pendingNetworkRestore = false
-        guard let url = runShortcutURL(name: name, completionURL: Self.appReturnURL) else { return }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        guard let url = runShortcutURL(name: name, completionURL: Self.locationServicesPrefsURL) else { return }
+        UIApplication.shared.open(url, options: [:]) { [weak self] success in
+            guard !success else { return }
+            Task { @MainActor [weak self] in
+                guard let self, !self.isRunningInGuestLoader else { return }
+                self.openLocationServicesSettings()
+            }
+        }
+    }
+
+    /// Invokes the user's `RelocRestoreNet` Apple Shortcut to turn Airplane Mode OFF and Wi-Fi ON,
+    /// then bounces back to Reloc so the user does not stay on the Shortcuts UI.
+    public func triggerRestoreNetworkShortcut(onResult: ((Bool) -> Void)? = nil) {
+        let trimmed = restoreNetShortcutName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? "RelocRestoreNet" : trimmed
+        pendingAutoRestoreNetworkOnForeground = false
+        guard let callbackURL = appReturnCallbackURL(),
+              let url = runShortcutURL(name: name, completionURL: callbackURL) else {
+            onResult?(false)
+            return
+        }
+        UIApplication.shared.open(url, options: [:]) { [weak self] success in
+            Task { @MainActor [weak self] in
+                if success {
+                    self?.pendingNetworkRestore = false
+                }
+                onResult?(success)
+            }
+        }
+    }
+
+    /// Brings Reloc back to the foreground via `reloc://restore` (or the host guest loader's
+    /// `open-url` bridge such as LiveContainer).
+    public func returnToApp(onResult: ((Bool) -> Void)? = nil) {
+        guard let url = appReturnCallbackURL() else {
+            onResult?(false)
+            return
+        }
+        UIApplication.shared.open(url, options: [:]) { success in
+            Task { @MainActor in
+                onResult?(success)
+            }
+        }
+    }
+
+    /// Called when the user taps the PiP control after a refresh has already succeeded.
+    private func handleFinishedPiPTap() {
+        if pendingAutoRestoreNetworkOnForeground || (snapshot.isRunning && isAccessoryLocationConfirmed && shortcutsAutomationEnabled && (pendingNetworkRestore || isNetworkOffline)) {
+            triggerRestoreNetworkShortcut()
+        } else if !isAppInForeground {
+            returnToApp()
+        }
+    }
+
+    /// Called once external GPS is confirmed during a refresh guide:
+    /// automatically restores network (via `RelocRestoreNet`, which bounces back to Reloc) when
+    /// offline / pending restore, or returns directly to Reloc otherwise.
+    private func handlePostInjectionConfirmedReturn() {
+        let shouldRestoreNetwork = shortcutsAutomationEnabled && (pendingNetworkRestore || isNetworkOffline)
+        if shouldRestoreNetwork {
+            appendEvent(ProtocolEvent(
+                name: "auto_restore_network_on_confirmed",
+                detail: "{\"event\":\"auto_restore_network_on_confirmed\"}"
+            ))
+            triggerRestoreNetworkShortcut { [weak self] success in
+                guard let self, !success else { return }
+                // iOS blocked background URL opening while in Settings; arm foreground auto-restore
+                // so tapping the PiP restore button or switching back immediately restores network.
+                self.pendingAutoRestoreNetworkOnForeground = true
+            }
+        } else if !isAppInForeground {
+            appendEvent(ProtocolEvent(
+                name: "auto_return_to_app_on_confirmed",
+                detail: "{\"event\":\"auto_return_to_app_on_confirmed\"}"
+            ))
+            returnToApp()
+        }
     }
 
     /// Copies a bundled signed `.shortcut` file to a clean temporary URL with the exact filename
@@ -2752,11 +2930,22 @@ public final class RelocViewModel: ObservableObject {
                     isRestoreRefreshGuideActive = false
                     refreshCountdownTask?.cancel()
                     refreshCountdownTask = nil
+                    let inBackground = !isAppInForeground
                     LocationRefreshPresenter.shared.finishLocationRefresh(
                         succeeded: true,
-                        message: L10n.tr("pip.finish.restored.message"),
-                        headline: L10n.tr("pip.finish.restored.headline")
+                        message: inBackground
+                            ? L10n.tr("pip.finish.restored.return_app")
+                            : L10n.tr("pip.finish.restored.message"),
+                        headline: L10n.tr("pip.finish.restored.headline"),
+                        dismissAfter: inBackground ? 15.0 : 3.5
                     )
+                    if inBackground {
+                        appendEvent(ProtocolEvent(
+                            name: "auto_return_to_app_on_restored",
+                            detail: "{\"event\":\"auto_return_to_app_on_restored\"}"
+                        ))
+                        returnToApp()
+                    }
                 }
                 restoreNoticeTask?.cancel()
                 restoreNoticeTask = Task { @MainActor [weak self] in
@@ -2893,10 +3082,22 @@ public final class RelocViewModel: ObservableObject {
                     postRefreshRecoveryTask = nil
                     refreshCountdownTask?.cancel()
                     refreshCountdownTask = nil
+                    let inBackground = !isAppInForeground
+                    let needsNetRestore = shortcutsAutomationEnabled && (pendingNetworkRestore || isNetworkOffline)
+                    let finishMessage: String
+                    if inBackground && needsNetRestore {
+                        finishMessage = L10n.tr("pip.finish.succeeded.return_restore_net")
+                    } else if inBackground {
+                        finishMessage = L10n.format("pip.finish.succeeded.return_app", selectedPlaceName)
+                    } else {
+                        finishMessage = L10n.format("pip.finish.succeeded.message", selectedPlaceName)
+                    }
                     LocationRefreshPresenter.shared.finishLocationRefresh(
                         succeeded: true,
-                        message: L10n.format("pip.finish.succeeded.message", selectedPlaceName)
+                        message: finishMessage,
+                        dismissAfter: inBackground ? 15.0 : 3.5
                     )
+                    handlePostInjectionConfirmedReturn()
                 }
             } else if wasConfirmed && !isLocationRefreshGuideActive && !snapshot.activeSentences.isEmpty {
                 // Mid-session lock drift or `CLNmeaScreener` dead-reckoning freeze: hold trajectory,
@@ -3333,6 +3534,7 @@ public final class RelocViewModel: ObservableObject {
         consecutiveLockLossCount = 0
         resetDeadReckoningTracker()
         needsLocationServiceRefresh = false
+        pendingAutoRestoreNetworkOnForeground = false
         injectionPhase = .idle
         try? await Task.sleep(nanoseconds: 200_000_000)
     }

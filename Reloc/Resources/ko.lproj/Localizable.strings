@@ -312,12 +312,16 @@
 "pip.step3.retry_longer.subtitle" = "에어플레인 모드 ON + 설정에서 Wi-Fi 끄기 후 위치 서비스를 다시 %d초 끄기";
 "pip.step3.restoring.headline" = "③ 실제 GPS 수신 중…";
 "pip.step3.restoring.subtitle" = "위치 서비스가 다시 켜졌습니다. 1~2초 기다려 주세요";
+"pip.step3.restoring.offline_subtitle" = "오프라인(에어플레인 모드) 상태입니다. 에어플레인 모드를 끄고 Wi-Fi를 켜 주세요";
 "pip.countdown.seconds" = "%d초";
 "pip.countdown.now" = "지금 다시 켜세요!";
 "pip.finish.succeeded.headline" = "외장 GPS 활성화 완료";
 "pip.finish.succeeded.message" = "'%@' 잠금 완료. 다른 앱으로 이동해도 됩니다.";
+"pip.finish.succeeded.return_restore_net" = "PiP 오른쪽 상단을 탭해 Reloc으로 돌아가면 네트워크가 자동 복원됩니다";
+"pip.finish.succeeded.return_app" = "'%@' 잠금 · PiP 오른쪽 상단을 탭해 Reloc으로 복귀";
 "pip.finish.restored.headline" = "실제 GPS 복원 완료";
 "pip.finish.restored.message" = "기기의 실제 GPS로 전환되었습니다.";
+"pip.finish.restored.return_app" = "실제 GPS 복원 · PiP 오른쪽 상단을 탭해 Reloc으로 복귀";
 "pip.finish.cancelled.headline" = "위치 새로고침 취소됨";
 "pip.finish.stopped.message" = "위치 세션이 중지되었습니다";
 
